@@ -64,14 +64,14 @@
       <aside class="panel intro-panel" aria-labelledby="introTitle">
         <span class="eyebrow">Jeu de réflexion</span>
         <h2 id="introTitle">Faites tout disparaître</h2>
-        <p class="panel-lead">Poussez les lignes pour réunir les pièces identiques. Chaque élimination rapporte des points. Les cascades rapportent plus. Dans les paramètres, choisissez de pousser uniquement les pièces adjacentes ou toute la ligne.</p>
+        <p class="panel-lead">Poussez les lignes pour réunir les pièces identiques. Chaque élimination rapporte des points. Les cascades rapportent plus.</p>
 
         <ol class="steps">
           <li>
             <span class="step-num" aria-hidden="true">1</span>
             <div>
               <strong>Poussez une ligne</strong>
-              <p>Cliquez sur la flèche à gauche ou à droite. Selon le réglage choisi dans les paramètres, seul le bloc de pièces adjacentes le plus proche du côté poussé glisse d’une case, ou toute la ligne glisse d’une case. Une pièce qui sort de la grille est renvoyée tout en haut, dans une case libre au hasard.</p>
+              <p>Cliquez sur la flèche à gauche ou à droite. Toute la ligne glisse d’une case. Une pièce qui sort de la grille est renvoyée tout en haut, dans une case libre au hasard.</p>
             </div>
           </li>
           <li>
@@ -192,14 +192,14 @@
           <div>
             <h3>Pousser une ligne</h3>
             <p>Chaque ligne qui contient des pièces affiche une flèche à gauche et une à droite. Une flèche est active si la ligne peut avancer ou si une pièce de tête peut sortir de la grille.</p>
-            <p>Le réglage <strong>Façon de pousser une ligne</strong>, dans Paramètres, propose deux modes. En mode <strong>Pièces adjacentes</strong> (par défaut), une pression sur la flèche de droite pousse vers la gauche le bloc de pièces adjacentes le plus proche de la droite ; une pression sur la flèche de gauche pousse vers la droite le bloc le plus proche de la gauche. Seul ce bloc, fait de pièces qui se touchent par un bord, glisse d’une case : les autres pièces de la ligne restent en place, même si elles sont séparées par un vide. En mode <strong>Toute la ligne</strong>, toutes les pièces de la ligne glissent ensemble d’une case dans le même sens. Les types de pièces n’ont aucune importance.</p>
+            <p>Une pression sur la flèche de droite fait glisser toute la ligne d’une case vers la gauche. Une pression sur la flèche de gauche fait glisser toute la ligne d’une case vers la droite. Les types de pièces n’ont aucune importance.</p>
           </div>
         </article>
         <article class="rule">
           <span class="rule-icon" aria-hidden="true">↺</span>
           <div>
             <h3>La pièce qui sort de la grille</h3>
-            <p>Quand la pièce de tête poussée dépasse le bord de la grille (celle du bloc adjacent ou celle de toute la ligne selon le mode), elle en sort. Elle est alors replacée dans une case libre de la rangée du haut, choisie au hasard. Si la rangée du haut est entièrement occupée, la pièce reprend la case libérée par le glissement, à l’autre bout de sa ligne : le bloc (ou la ligne entière) tourne d’une case. Toute ligne qui contient au moins une pièce peut donc toujours être poussée, des deux côtés.</p>
+            <p>Quand la pièce de tête poussée dépasse le bord de la grille, elle en sort. Elle est alors replacée dans une case libre de la rangée du haut, choisie au hasard. Si la rangée du haut est entièrement occupée, la pièce reprend la case libérée par le glissement, à l’autre bout de sa ligne : la ligne tourne d’une case. Toute ligne qui contient au moins une pièce peut donc toujours être poussée, des deux côtés.</p>
             <p>Son trajet est animé pour que vous puissiez la suivre : elle quitte le plateau par le côté, remonte le long du bord, traverse le haut de la grille et se pose dans sa nouvelle case. Elle retombe ensuite normalement si elle n’a pas d’appui.</p>
           </div>
         </article>
@@ -248,7 +248,7 @@
           </div>
           <button type="button" class="icon-btn" data-close="settingsModal" aria-label="Fermer les paramètres">×</button>
         </div>
-        <p class="modal-lead">Choisissez la taille de la grille, les types de pièces et la façon de pousser une ligne. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
+        <p class="modal-lead">Choisissez la taille de la grille et les types de pièces. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
 
         <div class="field-grid">
           <label class="field">
@@ -281,25 +281,6 @@
             <small id="typesHint">De 3 à 8 types. Chaque type a sa couleur et sa forme.</small>
           </label>
 
-          <div class="field field-wide">
-            <span>Façon de pousser une ligne</span>
-            <div class="choice-row" role="radiogroup" aria-label="Façon de pousser une ligne">
-              <label class="check-field choice-option">
-                <input class="check-input" type="radio" name="setPushMode" value="adjacent" checked>
-                <span class="check-text">
-                  <span>Pièces adjacentes</span>
-                  <small>Seul le bloc de pièces qui se touchent, le plus proche du côté poussé, glisse d’une case. Les autres pièces de la ligne restent en place.</small>
-                </span>
-              </label>
-              <label class="check-field choice-option">
-                <input class="check-input" type="radio" name="setPushMode" value="row">
-                <span class="check-text">
-                  <span>Toute la ligne</span>
-                  <small>Toutes les pièces de la ligne glissent ensemble d’une case. La pièce de tête au bord sort et se replace en haut.</small>
-                </span>
-              </label>
-            </div>
-          </div>
         </div>
 
         <div class="settings-preview" id="settingsPreview" aria-live="polite"></div>

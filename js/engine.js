@@ -5,9 +5,7 @@
  * Une pièce est un objet { id, type }. Une case vide vaut null.
  *
  * Règles :
- *  - une poussée ne déplace que le bloc de pièces adjacentes le plus proche
- *    du côté poussé : ce bloc glisse d'une case vers le côté opposé ; les
- *    autres pièces de la ligne restent en place ;
+ *  - une poussée fait glisser toute la ligne d'une case vers le côté opposé ;
  *  - la pièce qui arrive au bord sort de la grille : elle est replacée dans
  *    une case libre de la rangée du haut, choisie au hasard (tirage
  *    reproductible à partir de la graine de la partie pour que le solveur
@@ -49,8 +47,7 @@
   const DEFAULT_CONFIG = Object.freeze({
     cols: 8,
     rows: 8,
-    typeCount: 8,
-    pushMode: 'adjacent'
+    typeCount: 8
   });
 
   /* ------------------------------------------------------------------ */
@@ -70,8 +67,7 @@
     const cols = clampInt(src.cols, LIMITS.cols.min, LIMITS.cols.max, d.cols);
     const rows = clampInt(src.rows, LIMITS.rows.min, LIMITS.rows.max, d.rows);
     const typeCount = clampInt(src.typeCount, LIMITS.types.min, LIMITS.types.max, d.typeCount);
-    const pushMode = src.pushMode === 'row' ? 'row' : 'adjacent';
-    return { cols, rows, typeCount, pushMode };
+    return { cols, rows, typeCount };
   }
 
   function makeRng(seed) {
@@ -342,77 +338,10 @@
   }
 
   /**
-   * Fait glisser d'une case le bloc de pièces adjacentes le plus proche du
-   * côté poussé (côté opposé à `dir`). Seules ces pièces bougent ; les blocs
-   * séparés par un vide restent en place. Quand `allowExit` est vrai, la pièce
-   * de tête du bloc peut sortir de la grille si elle est au bord.
-   * Retourne { line, moves, exitPiece } sans modifier la ligne d'origine.
-   */
-  function scanRow(line, emptyValue, dir, allowExit) {
-    const cols = line.length;
-    const out = line.slice();
-    const moves = [];
-    let exitPiece = null;
-    let freedC = -1;
-
-    if (dir === -1) {
-      // Poussée depuis la droite, vers la gauche : bloc le plus à droite.
-      let end = -1;
-      for (let c = cols - 1; c >= 0; c--) {
-        if (out[c] !== emptyValue) { end = c; break; }
-      }
-      if (end < 0) return { line: out, moves, exitPiece, freedC };
-      let start = end;
-      while (start > 0 && out[start - 1] !== emptyValue) start--;
-
-      if (start === 0) {
-        if (!allowExit) return { line: out, moves, exitPiece, freedC };
-        const p = out[0];
-        out[0] = emptyValue;
-        exitPiece = p;
-        freedC = end;
-        moves.push({ piece: p, fromC: 0, toC: -1, exit: true });
-      }
-      const first = start === 0 ? 1 : start;
-      for (let c = first; c <= end; c++) {
-        const p = out[c];
-        out[c - 1] = p;
-        out[c] = emptyValue;
-        moves.push({ piece: p, fromC: c, toC: c - 1, exit: false });
-      }
-    } else {
-      // Poussée depuis la gauche, vers la droite : bloc le plus à gauche.
-      let start = -1;
-      for (let c = 0; c < cols; c++) {
-        if (out[c] !== emptyValue) { start = c; break; }
-      }
-      if (start < 0) return { line: out, moves, exitPiece, freedC };
-      let end = start;
-      while (end < cols - 1 && out[end + 1] !== emptyValue) end++;
-
-      if (end === cols - 1) {
-        if (!allowExit) return { line: out, moves, exitPiece, freedC };
-        const p = out[cols - 1];
-        out[cols - 1] = emptyValue;
-        exitPiece = p;
-        freedC = start;
-        moves.push({ piece: p, fromC: cols - 1, toC: cols, exit: true });
-      }
-      const last = end === cols - 1 ? cols - 2 : end;
-      for (let c = last; c >= start; c--) {
-        const p = out[c];
-        out[c + 1] = p;
-        out[c] = emptyValue;
-        moves.push({ piece: p, fromC: c, toC: c + 1, exit: false });
-      }
-    }
-    return { line: out, moves, exitPiece, freedC };
-  }
-
-  /**
    * Poussée de toute la ligne : chaque pièce glisse d'une case dans la
    * direction demandée. La pièce de tête au bord sort si `allowExit` est
-   * vrai ; sinon la ligne ne bouge pas. Retourne le même format que scanRow.
+   * vrai ; sinon la ligne ne bouge pas.
+   * Retourne { line, moves, exitPiece, freedC } sans modifier la ligne d'origine.
    */
   function scanRowWhole(line, emptyValue, dir, allowExit) {
     const cols = line.length;
@@ -453,26 +382,18 @@
     return { line: out, moves, exitPiece, freedC };
   }
 
-  function wholeRowMode(state) {
-    return !!(state && state.config && state.config.pushMode === 'row');
-  }
-
   /**
-   * Prépare une poussée sans modifier l'état. En mode « adjacent », seul le
-   * bloc le plus proche du côté poussé glisse. En mode « row », toute la
-   * ligne glisse d'une case. La pièce de tête qui sort est replacée dans une
-   * case libre de la rangée du haut ; si la rangée du haut est pleine, elle
-   * reprend la case libérée par le glissement, au bout de sa propre ligne :
-   * le bloc (ou la ligne) tourne d'une case. Retourne null si aucun
-   * mouvement n'est possible.
+   * Prépare une poussée sans modifier l'état. Toute la ligne glisse d'une
+   * case. La pièce de tête qui sort est replacée dans une case libre de la
+   * rangée du haut ; si la rangée du haut est pleine, elle reprend la case
+   * libérée par le glissement, au bout de sa propre ligne : la ligne tourne
+   * d'une case. Retourne null si aucun mouvement n'est possible.
    */
   function planRowPush(state, row, dir) {
     const { grid, cols } = state;
     const line = grid[row];
-    const whole = wholeRowMode(state);
-    const scanLine = whole ? scanRowWhole : scanRow;
     const hash = hashPlacement(gridToBytes(state), state.seed, row, dir);
-    const scan = scanLine(line, null, dir, true);
+    const scan = scanRowWhole(line, null, dir, true);
     let wrap = null;
 
     if (scan.exitPiece !== null) {
@@ -525,10 +446,8 @@
 
   /**
    * Pousse la ligne `row` dans la direction `dir` (-1 = gauche, +1 = droite).
-   * Seul le bloc de pièces adjacentes le plus proche du côté poussé glisse
-   * d'une case ; les autres pièces de la ligne ne bougent pas. La pièce de
-   * tête du bloc sort de la grille si elle est au bord, et rejoint une case
-   * libre du haut.
+   * Toute la ligne glisse d'une case. La pièce de tête sort de la grille si
+   * elle est au bord, et rejoint une case libre du haut.
    * Retourne la liste des déplacements (vide si la poussée est impossible).
    */
   function shiftRowInPlace(state, row, dir) {
@@ -751,13 +670,12 @@
    * par gravité. Retourne null si la poussée ne déplace rien, sinon
    * { state, scored }.
    */
-  function pushBytes(bytes, rows, cols, row, dir, seed, pushMode) {
+  function pushBytes(bytes, rows, cols, row, dir, seed) {
     const out = new Uint8Array(bytes);
     const base = row * cols;
     const oldLine = Array.prototype.slice.call(out.subarray(base, base + cols));
     const hash = hashPlacement(bytes, seed, row, dir);
-    const scanLine = pushMode === 'row' ? scanRowWhole : scanRow;
-    let scan = scanLine(oldLine, EMPTY, dir, true);
+    let scan = scanRowWhole(oldLine, EMPTY, dir, true);
 
     if (scan.exitPiece !== null) {
       let targetC;
@@ -822,7 +740,6 @@
       cols,
       order: moveOrder(rows),
       seed: (state.seed || 0) >>> 0,
-      pushMode: state.config && state.config.pushMode === 'row' ? 'row' : 'adjacent',
       visited: new Set(),
       parents: new Map(),
       queue: [],
@@ -863,7 +780,7 @@
     while (search.head < search.queue.length && expanded < limit) {
       const current = search.queue[search.head++];
       for (const move of search.order) {
-        const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, search.pushMode);
+        const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed);
         if (!result) continue;
 
         if (result.scored) {
@@ -1054,7 +971,7 @@
 
   function makeState(config, grid, nextId, seed) {
     const state = {
-      config: { cols: config.cols, rows: config.rows, typeCount: config.typeCount, pushMode: config.pushMode === 'row' ? 'row' : 'adjacent' },
+      config: { cols: config.cols, rows: config.rows, typeCount: config.typeCount },
       rows: config.rows,
       cols: config.cols,
       grid,

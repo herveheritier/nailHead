@@ -71,7 +71,6 @@
     settingsPreview: document.getElementById('settingsPreview'),
     settingsError: document.getElementById('settingsError'),
     settingsApply: document.getElementById('settingsApply'),
-    pushModeInputs: document.querySelectorAll('input[name="setPushMode"]'),
     typesHint: document.getElementById('typesHint'),
     legendItems: []
   };
@@ -296,7 +295,6 @@
     els.configSummary.innerHTML =
       '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong><br>' +
       '<strong>' + c.typeCount + ' types</strong> de pièces<br>' +
-      'Poussée : <strong>' + (c.pushMode === 'row' ? 'toute la ligne' : 'pièces adjacentes') + '</strong><br>' +
       '<strong>' + formatNumber(state.startPieces) + '</strong> pièces au départ';
   }
 
@@ -891,12 +889,9 @@
           renderer.updateScene({ shake: null });
         }
       }, 380);
-      const blockedWhat = state.config.pushMode === 'row'
-        ? 'toute la ligne est bloquée au bord'
-        : 'le bloc adjacent est bloqué au bord';
       showToast(
         'Cette ligne ne peut pas être poussée vers ' + (hit.dir === 1 ? 'la droite' : 'la gauche') +
-        ' : ' + blockedWhat + ' et aucune case libre n’est disponible en haut.',
+        ' : toute la ligne est bloquée au bord et aucune case libre n’est disponible en haut.',
         2800
       );
       return;
@@ -983,9 +978,6 @@
       const input = $(f.id);
       if (input) input.value = String(config[f.key]);
     }
-    if (els.pushModeInputs) {
-      for (const input of els.pushModeInputs) input.checked = input.value === config.pushMode;
-    }
     handleSettingsChange();
     openModal('settingsModal');
   }
@@ -1000,10 +992,6 @@
         errors.push(f.label + ' : entrez un nombre entier entre ' + f.min + ' et ' + f.max + '.');
       }
       raw[f.key] = value;
-    }
-    raw.pushMode = 'adjacent';
-    if (els.pushModeInputs) {
-      for (const input of els.pushModeInputs) if (input.checked) raw.pushMode = input.value;
     }
     return { raw: raw, errors: errors };
   }
@@ -1032,9 +1020,7 @@
       board +
       '<span>Grille <strong>' + c.cols + ' × ' + c.rows + '</strong></span>' +
       '<span class="sep">·</span>' +
-      '<span><strong>' + c.typeCount + ' types</strong> : ' + types + '</span>' +
-      '<span class="sep">·</span>' +
-      '<span>Poussée <strong>' + (c.pushMode === 'row' ? 'toute la ligne' : 'pièces adjacentes') + '</strong></span>';
+      '<span><strong>' + c.typeCount + ' types</strong> : ' + types + '</span>';
   }
 
   function onSettingsSubmit(e) {
@@ -1175,7 +1161,6 @@
 
     if (els.settingsForm) {
       els.settingsForm.addEventListener('submit', onSettingsSubmit);
-      for (const input of els.pushModeInputs) input.addEventListener('change', handleSettingsChange);
       const inputs = els.settingsForm.querySelectorAll('.num-input');
       for (const input of inputs) {
         input.addEventListener('input', handleSettingsChange);
