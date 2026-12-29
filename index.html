@@ -47,10 +47,6 @@
           <span class="stat-label">Pièces</span>
           <strong id="piecesValue">0</strong>
         </div>
-        <div class="stat">
-          <span class="stat-label">Recharges</span>
-          <strong id="refillsValue">3</strong>
-        </div>
       </div>
 
       <nav class="actions" aria-label="Commandes du jeu">
@@ -96,7 +92,7 @@
             <span class="step-num" aria-hidden="true">4</span>
             <div>
               <strong>Enchaînez</strong>
-              <p>Une chute peut former un nouveau groupe. La 2<sup>e</sup> élimination du coup compte double, la 3<sup>e</sup> triple. Si plus aucun alignement n’est possible, un rechargement conserve les pièces présentes et fait arriver de nouvelles pièces sur la ligne du haut, jusqu’à ce que le plateau soit de nouveau plein. Vous disposez de 3 rechargements par partie.</p>
+              <p>Une chute peut former un nouveau groupe. La 2<sup>e</sup> élimination du coup compte double, la 3<sup>e</sup> triple.</p>
             </div>
           </li>
         </ol>
@@ -226,19 +222,11 @@
           </div>
         </article>
         <article class="rule">
-          <span class="rule-icon" aria-hidden="true">＋</span>
-          <div>
-            <h3>Rechargement quand la partie est bloquée</h3>
-            <p>Quand aucune suite de poussées ne peut plus mener à une élimination, les pièces déjà présentes sur le plateau restent en place. De nouvelles pièces arrivent dans les cases libres de la rangée du haut, dans les colonnes actives, par vagues, jusqu’à ce que toutes les cases actives soient remplies : le plateau est de nouveau plein. Après chaque vague, les pièces sans appui tombent.</p>
-            <p>Le type des nouvelles pièces est choisi pour ne pas former de groupe de 4. S’il n’existe pas de remplissage sans groupe, les groupes formés sont éliminés comme après une poussée et le remplissage continue. Chaque rechargement utilisé est décompté : vous en avez 3 par partie. Si le plateau est déjà plein, le rechargement ne peut pas avoir lieu.</p>
-          </div>
-        </article>
-        <article class="rule">
           <span class="rule-icon" aria-hidden="true">∞</span>
           <div>
             <h3>Victoire et défaite</h3>
             <p><strong>Victoire :</strong> éliminez toutes les pièces du plateau. Un plateau entièrement vidé rapporte un bonus de 500 points.</p>
-            <p><strong>Défaite :</strong> quand plus aucun alignement n’est possible et que les 3 rechargements sont épuisés (ou que le plateau est déjà plein et qu’aucune pièce ne peut être ajoutée) sans que le plateau ait été vidé. Le bouton <strong>Indice</strong> montre une flèche qui mène à une élimination si elle existe, en tenant compte du mode de poussée choisi.</p>
+            <p><strong>Défaite :</strong> quand plus aucun alignement n’est possible sans que le plateau ait été vidé. Le bouton <strong>Indice</strong> montre une flèche qui mène à une élimination si elle existe, en tenant compte du mode de poussée choisi.</p>
           </div>
         </article>
       </div>

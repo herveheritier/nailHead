@@ -1080,16 +1080,6 @@
     return { grid, nextId: id };
   }
 
-  const MAX_REFILLS = 3;
-
-  /** Nombre de cases des colonnes actives : le plateau est plein à ce total. */
-  function boardCapacity(state) {
-    const cfg = state.config || {};
-    const left = cfg.leftEmpty || 0;
-    const right = cfg.rightEmpty || 0;
-    return state.rows * Math.max(0, state.cols - left - right);
-  }
-
   function makeState(config, grid, nextId, seed) {
     const state = {
       config: { cols: config.cols, rows: config.rows, leftEmpty: config.leftEmpty, rightEmpty: config.rightEmpty, typeCount: config.typeCount, diagonal: config.diagonal !== false, pushMode: config.pushMode === 'row' ? 'row' : 'adjacent' },
@@ -1104,7 +1094,6 @@
       startedAt: Date.now()
     };
     state.startPieces = state.rows * state.cols - 1;
-    state.refillsLeft = MAX_REFILLS;
     return state;
   }
 
@@ -1149,25 +1138,13 @@
     return state;
   }
 
-  function refillSeed(state) {
-    const bytes = gridToBytes(state);
-    let seed = hashPlacement(bytes, state.seed || 0, state.rows || 0, state.cols || 0);
-    seed = (seed ^ Math.imul((state.nextId || 1) >>> 0, 0x9e3779b1)) >>> 0;
-    seed = (seed ^ Math.imul(((state.moves || 0) + 1) >>> 0, 0x85ebca6b)) >>> 0;
-    return (seed || 1) >>> 0;
-  }
-
   /**
    * Décide ce qui arrive quand plus aucune élimination n'est possible :
    * - 'victory' : le plateau est vide ;
-   * - 'refill' : il reste un rechargement ;
-   * - 'defeat' : les rechargements sont épuisés.
+   * - 'defeat' : des pièces restent sur le plateau.
    */
   function deadAction(state) {
-    const pieces = countPieces(state);
-    if (pieces === 0) return 'victory';
-    const left = state.refillsLeft === undefined ? 0 : state.refillsLeft;
-    return left > 0 ? 'refill' : 'defeat';
+    return countPieces(state) === 0 ? 'victory' : 'defeat';
   }
 
   function cloneForSim(state) {
@@ -1182,203 +1159,6 @@
       gameOver: false,
       seed: state.seed
     };
-  }
-
-  function cloneGrid(grid) {
-    return grid.map(function (row) { return row.map(function (p) { return p ? { id: p.id, type: p.type } : null; }); });
-  }
-
-  /**
-   * Rechargement : le plateau est bloqué. Les pièces présentes restent en
-   * place ; de nouvelles pièces arrivent dans les cases libres de la
-   * rangée du haut, dans les colonnes actives, par vagues, jusqu'à ce que
-   * toutes les cases actives soient remplies : le plateau est de nouveau
-   * plein. Après chaque vague, la gravité et les éliminations s'appliquent
-   * comme après une poussée.
-   * Retourne { target, added, waves, winnable, events }. Si le plateau est
-   * déjà plein, rien n'est ajouté : le plateau d'origine est conservé et
-   * `winnable` vaut false.
-   */
-  function refill(state, options) {
-    const opts = options || {};
-    const cfg = state.config || normalizeConfig(DEFAULT_CONFIG);
-    const rng = typeof opts.rng === 'function' ? opts.rng : makeRng(refillSeed(state));
-    const left = cfg.leftEmpty || 0;
-    const right = cfg.rightEmpty || 0;
-    const first = left;
-    const last = state.cols - right - 1;
-    const target = boardCapacity(state);
-    const typeCount = cfg.typeCount || 3;
-    const savedGrid = cloneGrid(state.grid);
-    const savedNextId = state.nextId;
-    const savedScore = state.score;
-    const events = [];
-    const stats = newStats();
-    let added = 0;
-    let waves = 0;
-
-    function activePieces() {
-      let n = 0;
-      for (let r = 0; r < state.rows; r++) {
-        for (let c = first; c <= last; c++) {
-          if (state.grid[r][c] !== null) n += 1;
-        }
-      }
-      return n;
-    }
-
-    const useDiagonal = !(cfg.diagonal === false);
-
-    // Plan de remplissage : on choisit à l'avance un type pour chaque case
-    // libre des colonnes actives, sans jamais former de groupe de 4, avec
-    // retour arrière. Les vagues suivent ensuite ce plan : le plateau se
-    // remplit sans élimination et redevient plein.
-    const plan = new Array(state.rows * state.cols).fill(-1);
-    let planned = false;
-
-    function planFill() {
-      const cells = [];
-      for (let r = state.rows - 1; r >= 0; r--) {
-        for (let c = first; c <= last; c++) {
-          if (state.grid[r][c] === null) cells.push({ r: r, c: c });
-        }
-      }
-      if (cells.length === 0) return true;
-
-      const types = [];
-      for (let t = 0; t < typeCount; t++) types.push(t);
-      let steps = 0;
-      const budget = 60000;
-
-      function dfs(i) {
-        if (i === cells.length) return true;
-        if (++steps > budget) return false;
-        const cell = cells[i];
-        for (let k = types.length - 1; k > 0; k--) {
-          const j = Math.floor(rng() * (k + 1));
-          const tmp = types[k];
-          types[k] = types[j];
-          types[j] = tmp;
-        }
-        for (let k = 0; k < types.length; k++) {
-          const t = types[k];
-          state.grid[cell.r][cell.c] = { id: 0, type: t };
-          if (componentSize(state.grid, state.rows, state.cols, cell.r, cell.c, useDiagonal) < 4 && dfs(i + 1)) {
-            return true;
-          }
-          state.grid[cell.r][cell.c] = null;
-        }
-        return false;
-      }
-
-      const ok = dfs(0);
-      for (const cell of cells) {
-        if (ok) plan[cell.r * state.cols + cell.c] = state.grid[cell.r][cell.c].type;
-        state.grid[cell.r][cell.c] = null;
-      }
-      return ok;
-    }
-
-    planned = planFill();
-
-    // Une vague dont les pièces disparaissent aussitôt ne remplit rien :
-    // après plusieurs vagues sans progrès, le rechargement abandonne.
-    const maxWaves = Math.max(32, target * 4);
-    let stalled = 0;
-
-    while (activePieces() < target && waves < maxWaves) {
-      const before = activePieces();
-      const free = [];
-      for (let c = first; c <= last; c++) {
-        if (state.grid[0][c] === null) free.push(c);
-      }
-      if (free.length === 0) break;
-
-      // Les cases libres de la rangée du haut reçoivent les nouvelles
-      // pièces dans un ordre tiré au hasard.
-      for (let i = free.length - 1; i > 0; i--) {
-        const j = Math.floor(rng() * (i + 1));
-        const tmp = free[i];
-        free[i] = free[j];
-        free[j] = tmp;
-      }
-
-      const deficit = target - activePieces();
-      const take = Math.min(deficit, free.length);
-      const pieces = [];
-
-      if (planned) {
-        // Types prévus par le plan : chaque pièce tombe au-dessus de la
-        // pile de sa colonne, dans la case libre la plus basse.
-        for (let i = 0; i < take; i++) {
-          const c = free[i];
-          let h = 0;
-          for (let r = state.rows - 1; r >= 0 && state.grid[r][c] !== null; r--) h += 1;
-          const landR = state.rows - 1 - h;
-          if (landR < 0) continue;
-          const piece = { id: state.nextId++, type: plan[landR * state.cols + c] };
-          state.grid[0][c] = piece;
-          pieces.push({ id: piece.id, type: piece.type, r: 0, c: c });
-        }
-      } else {
-        // Repli rare : aucun plan sans groupe n'a été trouvé. On choisit un
-        // type au hasard qui ne forme pas de groupe si possible.
-        const wave = [];
-        for (let i = 0; i < take; i++) {
-          const c = free[i];
-          let h = 0;
-          for (let r = state.rows - 1; r >= 0 && state.grid[r][c] !== null; r--) h += 1;
-          const landR = state.rows - 1 - h;
-          if (landR < 0) continue;
-          const piece = { id: state.nextId++, type: -1 };
-          state.grid[landR][c] = piece;
-          wave.push({ piece: piece, c: c, landR: landR });
-        }
-
-        const types = [];
-        for (let t = 0; t < typeCount; t++) types.push(t);
-
-        for (const item of wave) {
-          const piece = item.piece;
-          const start = Math.floor(rng() * typeCount);
-          let chosen = types[start];
-          for (let k = 0; k < typeCount; k++) {
-            const t = types[(start + k) % typeCount];
-            piece.type = t;
-            if (componentSize(state.grid, state.rows, state.cols, item.landR, item.c, useDiagonal) < 4) {
-              chosen = t;
-              break;
-            }
-          }
-          piece.type = chosen;
-        }
-
-        for (const item of wave) {
-          state.grid[item.landR][item.c] = null;
-          state.grid[0][item.c] = item.piece;
-          pieces.push({ id: item.piece.id, type: item.piece.type, r: 0, c: item.c });
-        }
-      }
-
-      added += pieces.length;
-      waves += 1;
-      events.push({ kind: 'spawn', wave: waves, pieces: pieces });
-      resolveBoard(state, stats, events);
-      if (activePieces() <= before) stalled += 1;
-      else stalled = 0;
-      if (stalled >= 8) break;
-      // Après une élimination, on recalcule le plan sans groupe.
-      if (!planned && activePieces() < target) planned = planFill();
-    }
-
-    if (activePieces() < target || added === 0) {
-      state.grid = savedGrid;
-      state.nextId = savedNextId;
-      state.score = savedScore;
-      return { target: target, added: 0, waves: 0, winnable: false, events: [] };
-    }
-
-    return { target: target, added: added, waves: waves, winnable: true, events: events };
   }
 
   return {
@@ -1409,9 +1189,6 @@
     advanceSearch,
     findSolution,
     newGame,
-    refill,
-    boardCapacity,
-    deadAction,
-    MAX_REFILLS
+    deadAction
   };
 });

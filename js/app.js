@@ -45,7 +45,6 @@
     scoreValue: document.getElementById('scoreValue'),
     bestValue: document.getElementById('bestValue'),
     piecesValue: document.getElementById('piecesValue'),
-    refillsValue: document.getElementById('refillsValue'),
     hintBtn: document.getElementById('hintBtn'),
     rulesBtn: document.getElementById('rulesBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
@@ -294,13 +293,6 @@
     els.bestChainValue.textContent = '×' + maxChain;
   }
 
-  function updateRefillsUI(withBump) {
-    if (!state || !els.refillsValue) return;
-    els.refillsValue.textContent = String(state.refillsLeft);
-    els.refillsValue.title = 'Rechargements restants';
-    if (withBump) bump(els.refillsValue);
-  }
-
   function updateConfigSummary() {
     if (!state) return;
     const c = state.config;
@@ -420,12 +412,7 @@
         }
       } else if (search.status === 'dead') {
         currentHint = null;
-        const action = E.deadAction(state);
-        if (action === 'refill') {
-          runRefill();
-        } else {
-          finishGame(action);
-        }
+        finishGame(E.deadAction(state));
       } else {
         // Ne devrait pas arriver : on rend la main sans conclure.
         refreshControls();
@@ -490,9 +477,7 @@
     els.gameOverTitle.textContent = victory ? 'Plus une seule pièce !' : 'Plus aucun alignement possible';
     els.gameOverText.textContent = victory
       ? 'Vous avez éliminé toutes les pièces. Le bonus de 500 points est inclus dans votre score.'
-      : (state.refillsLeft > 0
-        ? 'Plus aucun alignement n’est possible et le plateau est déjà plein : aucune pièce ne peut être ajoutée.'
-        : 'Vous avez utilisé tous les rechargements sans réussir à vider le plateau.');
+      : 'Plus aucun alignement n’est possible sans réussir à vider le plateau.';
     els.finalScore.textContent = formatNumber(state.score);
     els.finalMoves.textContent = formatNumber(state.moves);
     els.finalBestGroup.textContent = String(bestGroup);
@@ -509,61 +494,6 @@
         try { els.overlayReplay.focus({ preventScroll: true }); } catch (err) { /* ignore */ }
       }
     }, 80);
-  }
-
-  /**
-   * Le plateau est bloqué : de nouvelles pièces apparaissent en haut, par
-   * vagues, jusqu'à ce que le plateau soit de nouveau plein. Chaque vague
-   * est animée puis l'analyse reprend pour chercher un nouvel alignement.
-   */
-  async function runRefill() {
-    if (!state || !renderer || gameOver) return;
-    const myEpoch = epoch;
-    cancelAnalysis();
-    analyzing = true;
-    currentHint = null;
-    hover = null;
-    renderer.updateScene({ hint: null, hover: null, shake: null });
-    els.hintBtn.classList.remove('has-hint');
-    refreshControls();
-
-    const res = E.refill(state);
-    if (!res || !res.winnable || res.events.length === 0) {
-      analyzing = false;
-      refreshControls();
-      finishGame('defeat');
-      return;
-    }
-
-    state.refillsLeft = Math.max(0, (state.refillsLeft || 0) - 1);
-    updateRefillsUI(true);
-    setStatus('Aucun alignement possible : rechargement…', 'busy');
-    showToast(
-      'Rechargement : ' + formatNumber(res.added) + ' ' +
-      plural(res.added, 'nouvelle pièce arrive', 'nouvelles pièces arrivent') + ' sur la ligne du haut (' +
-      state.refillsLeft + ' ' + plural(state.refillsLeft, 'rechargement restant', 'rechargements restants') + ').',
-      3000
-    );
-
-    for (const ev of res.events) {
-      if (ev.kind === 'spawn') {
-        setStatus('De nouvelles pièces arrivent sur la ligne du haut…', 'busy');
-      }
-      const ok = await animateEvent(ev, myEpoch);
-      if (!ok || myEpoch !== epoch) return;
-    }
-    if (myEpoch !== epoch) return;
-
-    if (displayScore !== state.score) {
-      displayScore = state.score;
-      updateScoreUI(false);
-    }
-    updatePiecesCount();
-    updateLegend();
-    updateMaxChain();
-    analyzing = false;
-    refreshControls();
-    analyzeState(false);
   }
 
   /* ------------------------------------------------------------------ */
@@ -624,8 +554,9 @@
     if (myEpoch !== epoch) return false;
 
     if (ev.kind === 'spawn') {
-      // Nouvelles pièces du rechargement : elles surgissent dans la rangée
-      // du haut avec un halo, avant de tomber si elles n'ont pas d'appui.
+      // Nouvelles pièces ajoutées après une élimination : elles surgissent
+      // en haut de la grille avec un halo, avant de tomber si elles n'ont
+      // pas d'appui.
       // Les pièces déjà présentes sur le plateau restent en place.
       const items = [];
       for (const sp of ev.pieces) {
@@ -937,7 +868,6 @@
     updatePiecesCount();
     updateLastMove();
     updateMaxChain();
-    updateRefillsUI(false);
 
     refreshControls();
     analyzeState(false);
