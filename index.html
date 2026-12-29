@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#060a1a">
+  <meta name="description" content="Cascade : un jeu de réflexion WebGL. Poussez les lignes, laissez tomber les pièces et éliminez les groupes de quatre pièces identiques.">
+  <title>Cascade — Poussez. Tombez. Alignez.</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect width='44' height='44' rx='13' fill='%2313265c'/%3E%3Cpolygon points='14,8 20,15 14,22 8,15' fill='%23ff5d78'/%3E%3Ccircle cx='30' cy='15' r='6.2' fill='%2355b5ff'/%3E%3Cpolygon points='14,24 20.5,35 7.5,35' fill='%23ffc247'/%3E%3Cpolygon points='30,22.5 32.2,28.2 38.3,28.6 33.5,32.4 35.1,38.2 30,35 24.9,38.2 26.5,32.4 21.7,28.6 27.8,28.2' fill='%23b98aff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="#" id="brandLink" aria-label="Cascade, revenir à l’accueil du jeu">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 44 44" role="presentation">
+            <defs>
+              <linearGradient id="brandBg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#2b4bff"/>
+                <stop offset="1" stop-color="#0b1538"/>
+              </linearGradient>
+            </defs>
+            <rect x="1" y="1" width="42" height="42" rx="13" fill="url(#brandBg)" stroke="rgba(150,185,255,.45)" stroke-width="1"/>
+            <polygon points="14,8 20,15 14,22 8,15" fill="#ff5d78"/>
+            <circle cx="30" cy="15" r="6.2" fill="#55b5ff"/>
+            <polygon points="14,24 20.5,35 7.5,35" fill="#ffc247"/>
+            <polygon points="30,22.5 32.2,28.2 38.3,28.6 33.5,32.4 35.1,38.2 30,35 24.9,38.2 26.5,32.4 21.7,28.6 27.8,28.2" fill="#b98aff"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">Cascade</span>
+          <span class="brand-tag">Poussez. Tombez. Alignez.</span>
+        </span>
+      </a>
+
+      <div class="scoreboard" aria-label="Scores de la partie">
+        <div class="stat">
+          <span class="stat-label">Score</span>
+          <strong id="scoreValue">0</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Record</span>
+          <strong id="bestValue">0</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Pièces</span>
+          <strong id="piecesValue">0</strong>
+        </div>
+        <div class="stat">
+          <span class="stat-label">Recharges</span>
+          <strong id="refillsValue">3</strong>
+        </div>
+      </div>
+
+      <nav class="actions" aria-label="Commandes du jeu">
+        <button type="button" class="btn btn-ghost" id="hintBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.3 2.3h4.8c.1-.9.6-1.7 1.3-2.3A6 6 0 0 0 12 3Zm-2.2 15h4.4v1.2a1.8 1.8 0 0 1-1.8 1.8h-.8a1.8 1.8 0 0 1-1.8-1.8V18Z" fill="currentColor"/></svg>
+          Indice
+        </button>
+        <button type="button" class="btn btn-ghost" id="rulesBtn">Règles</button>
+        <button type="button" class="btn btn-ghost" id="settingsBtn">Paramètres</button>
+        <button type="button" class="btn btn-primary" id="newBtn">Nouvelle partie</button>
+      </nav>
+    </header>
+
+    <main class="game-layout">
+      <aside class="panel intro-panel" aria-labelledby="introTitle">
+        <span class="eyebrow">Jeu de réflexion</span>
+        <h2 id="introTitle">Faites tout disparaître</h2>
+        <p class="panel-lead">Poussez les lignes pour réunir les pièces identiques. Chaque élimination rapporte des points. Les cascades rapportent plus. Dans les paramètres, choisissez de pousser uniquement les pièces adjacentes ou toute la ligne.</p>
+
+        <ol class="steps">
+          <li>
+            <span class="step-num" aria-hidden="true">1</span>
+            <div>
+              <strong>Poussez une ligne</strong>
+              <p>Cliquez sur la flèche à gauche ou à droite. Selon le réglage choisi dans les paramètres, seul le bloc de pièces adjacentes le plus proche du côté poussé glisse d’une case, ou toute la ligne glisse d’une case. Une pièce qui sort de la grille est renvoyée tout en haut, dans une case libre au hasard.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">2</span>
+            <div>
+              <strong>Laissez tomber</strong>
+              <p>Après chaque poussée, les pièces sans appui descendent d’une case après l’autre. Le sol les arrête.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">3</span>
+            <div>
+              <strong>Réunissez 4 pièces</strong>
+              <p>4 pièces identiques ou plus, qui se touchent par un bord ou par un coin (selon le réglage), disparaissent.</p>
+            </div>
+          </li>
+          <li>
+            <span class="step-num" aria-hidden="true">4</span>
+            <div>
+              <strong>Enchaînez</strong>
+              <p>Une chute peut former un nouveau groupe. La 2<sup>e</sup> élimination du coup compte double, la 3<sup>e</sup> triple. Si plus aucun alignement n’est possible, un rechargement conserve les pièces présentes et fait arriver de nouvelles pièces sur la ligne du haut, jusqu’à ce que le plateau soit de nouveau plein. Vous disposez de 3 rechargements par partie.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="formula" aria-label="Formule des points">
+          <span>Points d’un groupe</span>
+          <strong>10 × pièces + 5 × pièces au-delà de 4</strong>
+          <small>Un groupe de 4 rapporte 40 points. Un groupe de 5 en rapporte 55.</small>
+        </div>
+      </aside>
+
+      <section class="board-column" aria-label="Plateau de jeu">
+        <div class="board-host" id="boardHost">
+          <canvas id="glCanvas" role="img" aria-label="Plateau de jeu Cascade. Cliquez sur les flèches à gauche ou à droite d’une ligne pour la pousser.">
+            Votre navigateur ne prend pas en charge WebGL. Activez-le pour jouer à Cascade.
+          </canvas>
+          <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
+          <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+          <div class="overlay hidden" id="gameOver" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+            <div class="overlay-card">
+              <span class="eyebrow" id="gameOverEyebrow">Partie terminée</span>
+              <h2 id="gameOverTitle">Plus aucun alignement possible</h2>
+              <p id="gameOverText">Aucune suite de poussées ne peut encore réunir 4 pièces identiques.</p>
+
+              <div class="overlay-score">
+                <span>Score final</span>
+                <strong id="finalScore">0</strong>
+                <span class="record-chip hidden" id="finalRecord">Nouveau record</span>
+              </div>
+
+              <div class="overlay-grid">
+                <div><span>Coups joués</span><strong id="finalMoves">0</strong></div>
+                <div><span>Meilleur groupe</span><strong id="finalBestGroup">0</strong></div>
+                <div><span>Chaîne max</span><strong id="finalChain">×1</strong></div>
+              </div>
+
+              <div class="overlay-actions">
+                <button type="button" class="btn btn-primary" id="overlayReplay">Rejouer</button>
+                <button type="button" class="btn btn-ghost" id="overlaySettings">Changer de grille</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="board-footer">
+          <div class="status-pill" id="statusPill" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText">À vous de jouer</span>
+          </div>
+          <div class="hint-line">Cliquez sur une flèche pour pousser une ligne.</div>
+        </div>
+      </section>
+
+      <aside class="panel legend-panel" aria-labelledby="legendTitle">
+        <span class="eyebrow">Types de pièces</span>
+        <h2 id="legendTitle">Les gemmes</h2>
+        <p class="panel-lead">Même couleur et même forme = même type. Quatre pièces identiques reliées par un bord ou par un coin forment un groupe.</p>
+
+        <ul class="legend" id="legend"></ul>
+
+        <div class="mini-stats">
+          <div>
+            <span>Dernier coup</span>
+            <strong id="lastMoveValue">—</strong>
+          </div>
+          <div>
+            <span>Chaîne max</span>
+            <strong id="bestChainValue">×1</strong>
+          </div>
+        </div>
+
+        <div class="config-summary" id="configSummary"></div>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <span>Cascade</span> · WebGL 1.0 · aucune bibliothèque externe
+    </footer>
+  </div>
+
+  <!-- Fenêtre des règles -->
+  <div class="modal-backdrop hidden" id="rulesModal" aria-hidden="true">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="rulesTitle" tabindex="-1">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">Aide de jeu</span>
+          <h2 id="rulesTitle">Les règles de Cascade</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="rulesModal" aria-label="Fermer les règles">×</button>
+      </div>
+      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, les colonnes actives sont entièrement remplies de pièces ; seules les colonnes vides choisies dans les paramètres, à gauche et à droite, restent libres.</p>
+
+      <div class="rules-list">
+        <article class="rule">
+          <span class="rule-icon" aria-hidden="true">→</span>
+          <div>
+            <h3>Pousser une ligne</h3>
+            <p>Chaque ligne qui contient des pièces affiche une flèche à gauche et une à droite. Une flèche est active si la ligne peut avancer ou si une pièce de tête peut sortir de la grille.</p>
+            <p>Le réglage <strong>Façon de pousser une ligne</strong>, dans Paramètres, propose deux modes. En mode <strong>Pièces adjacentes</strong> (par défaut), une pression sur la flèche de droite pousse vers la gauche le bloc de pièces adjacentes le plus proche de la droite ; une pression sur la flèche de gauche pousse vers la droite le bloc le plus proche de la gauche. Seul ce bloc, fait de pièces qui se touchent par un bord, glisse d’une case : les autres pièces de la ligne restent en place, même si elles sont séparées par un vide. En mode <strong>Toute la ligne</strong>, toutes les pièces de la ligne glissent ensemble d’une case dans le même sens. Les types de pièces n’ont aucune importance.</p>
+          </div>
+        </article>
+        <article class="rule">
+          <span class="rule-icon" aria-hidden="true">↺</span>
+          <div>
+            <h3>La pièce qui sort de la grille</h3>
+            <p>Quand la pièce de tête poussée dépasse le bord de la grille (celle du bloc adjacent ou celle de toute la ligne selon le mode), elle en sort. Elle est alors replacée dans une case libre de la rangée du haut, choisie au hasard. Si la rangée du haut est entièrement occupée, la pièce reprend la case libérée par le glissement, à l’autre bout de sa ligne : le bloc (ou la ligne entière) tourne d’une case. Toute ligne qui contient au moins une pièce peut donc toujours être poussée, des deux côtés.</p>
+            <p>Son trajet est animé pour que vous puissiez la suivre : elle quitte le plateau par le côté, remonte le long du bord, traverse le haut de la grille et se pose dans sa nouvelle case. Elle retombe ensuite normalement si elle n’a pas d’appui.</p>
+          </div>
+        </article>
+        <article class="rule">
+          <span class="rule-icon" aria-hidden="true">↓</span>
+          <div>
+            <h3>La gravité</h3>
+            <p>Après une poussée, chaque pièce qui n’a pas de pièce juste en dessous tombe d’une case. Les chutes continuent, une case après l’autre, jusqu’à ce que toutes les pièces soient posées sur le sol ou sur une autre pièce.</p>
+          </div>
+        </article>
+        <article class="rule">
+          <span class="rule-icon" aria-hidden="true">4</span>
+          <div>
+            <h3>Éliminer un groupe</h3>
+            <p>Quand le plateau est stable, toutes les pièces identiques reliées par un bord forment un ensemble. Un ensemble de 4 pièces ou plus est éliminé. Sont identiques les pièces qui ont la même couleur et la même forme.</p>
+            <p>Par défaut, deux pièces identiques qui se touchent par un coin (en diagonale) font aussi partie du même ensemble. Le réglage <strong>Inclure les contacts en diagonale</strong>, dans Paramètres, permet de les exclure.</p>
+            <p>Avant de disparaître, les pièces du groupe sont mises en évidence un instant : elles grandissent, s’entourent d’un halo lumineux et les autres pièces s’assombrissent pour laisser le temps d’observer la forme du regroupement.</p>
+            <p>Un groupe de <em>n</em> pièces rapporte <strong>10 × n + 5 × (n − 4)</strong> points. Si une élimination provoque une chute qui forme un nouveau groupe, la deuxième élimination du même coup est multipliée par 2, la troisième par 3, et ainsi de suite.</p>
+            <p>Après une élimination, les pièces restantes se tassent, puis autant de nouvelles pièces que de pièces éliminées arrivent par le haut de la grille, dans les colonnes touchées, et tombent à leur tour.</p>
+          </div>
+        </article>
+        <article class="rule">
+          <span class="rule-icon" aria-hidden="true">＋</span>
+          <div>
+            <h3>Rechargement quand la partie est bloquée</h3>
+            <p>Quand aucune suite de poussées ne peut plus mener à une élimination, les pièces déjà présentes sur le plateau restent en place. De nouvelles pièces arrivent dans les cases libres de la rangée du haut, dans les colonnes actives, par vagues, jusqu’à ce que toutes les cases actives soient remplies : le plateau est de nouveau plein. Après chaque vague, les pièces sans appui tombent.</p>
+            <p>Le type des nouvelles pièces est choisi pour ne pas former de groupe de 4. S’il n’existe pas de remplissage sans groupe, les groupes formés sont éliminés comme après une poussée et le remplissage continue. Chaque rechargement utilisé est décompté : vous en avez 3 par partie. Si le plateau est déjà plein, le rechargement ne peut pas avoir lieu.</p>
+          </div>
+        </article>
+        <article class="rule">
+          <span class="rule-icon" aria-hidden="true">∞</span>
+          <div>
+            <h3>Victoire et défaite</h3>
+            <p><strong>Victoire :</strong> éliminez toutes les pièces du plateau. Un plateau entièrement vidé rapporte un bonus de 500 points.</p>
+            <p><strong>Défaite :</strong> quand plus aucun alignement n’est possible et que les 3 rechargements sont épuisés (ou que le plateau est déjà plein et qu’aucune pièce ne peut être ajoutée) sans que le plateau ait été vidé. Le bouton <strong>Indice</strong> montre une flèche qui mène à une élimination si elle existe, en tenant compte du mode de poussée choisi.</p>
+          </div>
+        </article>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" data-close="rulesModal">Compris, jouer</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Fenêtre des paramètres -->
+  <div class="modal-backdrop hidden" id="settingsModal" aria-hidden="true">
+    <section class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" tabindex="-1">
+      <form id="settingsForm" novalidate>
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow">Nouvelle partie</span>
+            <h2 id="settingsTitle">Paramètres du plateau</h2>
+          </div>
+          <button type="button" class="icon-btn" data-close="settingsModal" aria-label="Fermer les paramètres">×</button>
+        </div>
+        <p class="modal-lead">Choisissez la taille de la grille, les espaces libres au départ, le regroupement en diagonale et la façon de pousser une ligne. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
+
+        <div class="field-grid">
+          <label class="field">
+            <span>Colonnes</span>
+            <div class="stepper">
+              <button type="button" data-step="-1" data-target="setCols" aria-label="Diminuer le nombre de colonnes">−</button>
+              <input id="setCols" class="num-input" type="number" inputmode="numeric" min="6" max="12" step="1" value="8">
+              <button type="button" data-step="1" data-target="setCols" aria-label="Augmenter le nombre de colonnes">+</button>
+            </div>
+            <small>6 à 12 colonnes</small>
+          </label>
+
+          <label class="field">
+            <span>Lignes</span>
+            <div class="stepper">
+              <button type="button" data-step="-1" data-target="setRows" aria-label="Diminuer le nombre de lignes">−</button>
+              <input id="setRows" class="num-input" type="number" inputmode="numeric" min="6" max="12" step="1" value="8">
+              <button type="button" data-step="1" data-target="setRows" aria-label="Augmenter le nombre de lignes">+</button>
+            </div>
+            <small>6 à 12 lignes</small>
+          </label>
+
+          <label class="field">
+            <span>Vides à gauche</span>
+            <div class="stepper">
+              <button type="button" data-step="-1" data-target="setLeft" aria-label="Diminuer les colonnes vides à gauche">−</button>
+              <input id="setLeft" class="num-input" type="number" inputmode="numeric" min="0" max="4" step="1" value="1">
+              <button type="button" data-step="1" data-target="setLeft" aria-label="Augmenter les colonnes vides à gauche">+</button>
+            </div>
+            <small>Colonnes vides au départ, à gauche</small>
+          </label>
+
+          <label class="field">
+            <span>Vides à droite</span>
+            <div class="stepper">
+              <button type="button" data-step="-1" data-target="setRight" aria-label="Diminuer les colonnes vides à droite">−</button>
+              <input id="setRight" class="num-input" type="number" inputmode="numeric" min="0" max="4" step="1" value="1">
+              <button type="button" data-step="1" data-target="setRight" aria-label="Augmenter les colonnes vides à droite">+</button>
+            </div>
+            <small>Colonnes vides au départ, à droite</small>
+          </label>
+
+          <label class="field field-wide">
+            <span>Types de pièces</span>
+            <div class="stepper stepper-types">
+              <button type="button" data-step="-1" data-target="setTypes" aria-label="Diminuer le nombre de types de pièces">−</button>
+              <input id="setTypes" class="num-input" type="number" inputmode="numeric" min="3" max="8" step="1" value="8">
+              <button type="button" data-step="1" data-target="setTypes" aria-label="Augmenter le nombre de types de pièces">+</button>
+            </div>
+            <small id="typesHint">De 3 à 8 types. Chaque type a sa couleur et sa forme.</small>
+          </label>
+
+          <label class="field field-wide check-field">
+            <input id="setDiagonal" class="check-input" type="checkbox" checked>
+            <span class="check-text">
+              <span>Inclure les contacts en diagonale</span>
+              <small>Les pièces identiques qui se touchent par un coin font partie du même groupe. Exclu, seul le contact par un bord compte.</small>
+            </span>
+          </label>
+
+          <div class="field field-wide">
+            <span>Façon de pousser une ligne</span>
+            <div class="choice-row" role="radiogroup" aria-label="Façon de pousser une ligne">
+              <label class="check-field choice-option">
+                <input class="check-input" type="radio" name="setPushMode" value="adjacent" checked>
+                <span class="check-text">
+                  <span>Pièces adjacentes</span>
+                  <small>Seul le bloc de pièces qui se touchent, le plus proche du côté poussé, glisse d’une case. Les autres pièces de la ligne restent en place.</small>
+                </span>
+              </label>
+              <label class="check-field choice-option">
+                <input class="check-input" type="radio" name="setPushMode" value="row">
+                <span class="check-text">
+                  <span>Toute la ligne</span>
+                  <small>Toutes les pièces de la ligne glissent ensemble d’une case. La pièce de tête au bord sort et se replace en haut.</small>
+                </span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-preview" id="settingsPreview" aria-live="polite"></div>
+        <p class="form-error hidden" id="settingsError" role="alert"></p>
+
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="settingsModal">Annuler</button>
+          <button type="submit" class="btn btn-primary" id="settingsApply">Lancer la partie</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <noscript>
+    <div class="noscript">Cascade a besoin de JavaScript et de WebGL pour fonctionner.</div>
+  </noscript>
+
+  <script src="js/engine.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

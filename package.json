@@ -1,0 +1,9 @@
+{
+  "name": "cascade-webgl",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jeu de réflexion WebGL sans bibliothèque externe : poussez les lignes, laissez tomber les pièces, éliminez les groupes de 4.",
+  "scripts": {
+    "start": "python3 -m http.server 8080"
+  }
+}
