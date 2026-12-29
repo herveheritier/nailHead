@@ -41,13 +41,11 @@ Le bouton **Paramètres** (ou **Changer de grille** en fin de partie) permet de 
 | --- | --- |
 | Colonnes | 6 à 12 |
 | Lignes | 6 à 12 |
-| Vides à gauche | 0 à 4 |
-| Vides à droite | 0 à 4 |
 | Types de pièces | 3 à 8 (8 par défaut) |
 | Inclure les contacts en diagonale | coché par défaut ; décoché, seul le contact par un bord compte |
 | Façon de pousser une ligne | Pièces adjacentes (par défaut) ou Toute la ligne |
 
-Il faut au moins 3 colonnes actives entre les deux zones vides. Les réglages sont mémorisés pour la prochaine visite.
+Les réglages sont mémorisés pour la prochaine visite.
 
 ## Détails techniques
 

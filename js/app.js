@@ -19,8 +19,6 @@
   const SETTING_FIELDS = [
     { id: 'setCols', key: 'cols', min: 6, max: 12, label: 'Colonnes' },
     { id: 'setRows', key: 'rows', min: 6, max: 12, label: 'Lignes' },
-    { id: 'setLeft', key: 'leftEmpty', min: 0, max: 4, label: 'Vides à gauche' },
-    { id: 'setRight', key: 'rightEmpty', min: 0, max: 4, label: 'Vides à droite' },
     { id: 'setTypes', key: 'typeCount', min: 3, max: 8, label: 'Types de pièces' }
   ];
 
@@ -296,12 +294,8 @@
   function updateConfigSummary() {
     if (!state) return;
     const c = state.config;
-    const active = c.cols - c.leftEmpty - c.rightEmpty;
     els.configSummary.innerHTML =
-      '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong> · ' +
-      c.leftEmpty + ' ' + plural(c.leftEmpty, 'vide', 'vides') + ' à gauche · ' +
-      c.rightEmpty + ' ' + plural(c.rightEmpty, 'vide', 'vides') + ' à droite<br>' +
-      '<strong>' + active + ' ' + plural(active, 'colonne active', 'colonnes actives') + '</strong> · ' +
+      '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong><br>' +
       '<strong>' + c.typeCount + ' types</strong> de pièces<br>' +
       'Diagonale : <strong>' + (c.diagonal ? 'incluse' : 'exclue') + '</strong> · ' +
       'Poussée : <strong>' + (c.pushMode === 'row' ? 'toute la ligne' : 'pièces adjacentes') + '</strong><br>' +
@@ -1015,16 +1009,6 @@
     if (els.pushModeInputs) {
       for (const input of els.pushModeInputs) if (input.checked) raw.pushMode = input.value;
     }
-    if (errors.length === 0) {
-      const active = raw.cols - raw.leftEmpty - raw.rightEmpty;
-      if (active < E.LIMITS.minActiveCols) {
-        errors.push(
-          'Il faut au moins ' + E.LIMITS.minActiveCols + ' colonnes actives : avec ' +
-          raw.leftEmpty + ' + ' + raw.rightEmpty + ' colonnes vides, la grille de ' +
-          raw.cols + ' colonnes est trop petite.'
-        );
-      }
-    }
     return { raw: raw, errors: errors };
   }
 
@@ -1042,24 +1026,15 @@
     els.settingsError.classList.add('hidden');
 
     const c = E.normalizeConfig(result.raw);
-    const active = c.cols - c.leftEmpty - c.rightEmpty;
     const types = TYPE_DEFS.slice(0, c.typeCount).map(function (def) { return def.name; }).join(', ');
 
     let board = '<span class="mini-board" aria-hidden="true">';
-    for (let i = 0; i < c.cols; i++) {
-      const empty = i < c.leftEmpty || i >= c.cols - c.rightEmpty;
-      board += '<i' + (empty ? ' class="is-empty"' : '') + '></i>';
-    }
+    for (let i = 0; i < c.cols; i++) board += '<i></i>';
     board += '</span>';
 
     els.settingsPreview.innerHTML =
       board +
       '<span>Grille <strong>' + c.cols + ' × ' + c.rows + '</strong></span>' +
-      '<span class="sep">·</span>' +
-      '<span><strong>' + active + '</strong> ' + plural(active, 'colonne active', 'colonnes actives') + '</span>' +
-      '<span class="sep">·</span>' +
-      '<span><strong>' + c.leftEmpty + '</strong> ' + plural(c.leftEmpty, 'vide', 'vides') + ' à gauche, ' +
-      '<strong>' + c.rightEmpty + '</strong> ' + plural(c.rightEmpty, 'vide', 'vides') + ' à droite</span>' +
       '<span class="sep">·</span>' +
       '<span><strong>' + c.typeCount + ' types</strong> : ' + types + '</span>' +
       '<span class="sep">·</span>' +

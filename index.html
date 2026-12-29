@@ -184,7 +184,7 @@
         </div>
         <button type="button" class="icon-btn" data-close="rulesModal" aria-label="Fermer les règles">×</button>
       </div>
-      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, les colonnes actives sont entièrement remplies de pièces ; seules les colonnes vides choisies dans les paramètres, à gauche et à droite, restent libres.</p>
+      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces, sauf une seule case libre dans la rangée du haut.</p>
 
       <div class="rules-list">
         <article class="rule">
@@ -248,7 +248,7 @@
           </div>
           <button type="button" class="icon-btn" data-close="settingsModal" aria-label="Fermer les paramètres">×</button>
         </div>
-        <p class="modal-lead">Choisissez la taille de la grille, les espaces libres au départ, le regroupement en diagonale et la façon de pousser une ligne. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
+        <p class="modal-lead">Choisissez la taille de la grille, les types de pièces, le regroupement en diagonale et la façon de pousser une ligne. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
 
         <div class="field-grid">
           <label class="field">
@@ -269,26 +269,6 @@
               <button type="button" data-step="1" data-target="setRows" aria-label="Augmenter le nombre de lignes">+</button>
             </div>
             <small>6 à 12 lignes</small>
-          </label>
-
-          <label class="field">
-            <span>Vides à gauche</span>
-            <div class="stepper">
-              <button type="button" data-step="-1" data-target="setLeft" aria-label="Diminuer les colonnes vides à gauche">−</button>
-              <input id="setLeft" class="num-input" type="number" inputmode="numeric" min="0" max="4" step="1" value="1">
-              <button type="button" data-step="1" data-target="setLeft" aria-label="Augmenter les colonnes vides à gauche">+</button>
-            </div>
-            <small>Colonnes vides au départ, à gauche</small>
-          </label>
-
-          <label class="field">
-            <span>Vides à droite</span>
-            <div class="stepper">
-              <button type="button" data-step="-1" data-target="setRight" aria-label="Diminuer les colonnes vides à droite">−</button>
-              <input id="setRight" class="num-input" type="number" inputmode="numeric" min="0" max="4" step="1" value="1">
-              <button type="button" data-step="1" data-target="setRight" aria-label="Augmenter les colonnes vides à droite">+</button>
-            </div>
-            <small>Colonnes vides au départ, à droite</small>
           </label>
 
           <label class="field field-wide">

@@ -44,16 +44,12 @@
   const LIMITS = {
     cols: { min: 6, max: 12 },
     rows: { min: 6, max: 12 },
-    empty: { min: 0, max: 4 },
-    types: { min: 3, max: 8 },
-    minActiveCols: 3
+    types: { min: 3, max: 8 }
   };
 
   const DEFAULT_CONFIG = Object.freeze({
     cols: 8,
     rows: 8,
-    leftEmpty: 1,
-    rightEmpty: 1,
     typeCount: 8,
     diagonal: true,
     pushMode: 'adjacent'
@@ -69,25 +65,16 @@
     return Math.min(max, Math.max(min, Math.round(n)));
   }
 
-  /** Borne une configuration et garantit au moins 3 colonnes actives. */
+  /** Borne une configuration. */
   function normalizeConfig(input) {
     const src = input || {};
     const d = DEFAULT_CONFIG;
-    let cols = clampInt(src.cols, LIMITS.cols.min, LIMITS.cols.max, d.cols);
-    let rows = clampInt(src.rows, LIMITS.rows.min, LIMITS.rows.max, d.rows);
-    let leftEmpty = clampInt(src.leftEmpty, LIMITS.empty.min, LIMITS.empty.max, d.leftEmpty);
-    let rightEmpty = clampInt(src.rightEmpty, LIMITS.empty.min, LIMITS.empty.max, d.rightEmpty);
+    const cols = clampInt(src.cols, LIMITS.cols.min, LIMITS.cols.max, d.cols);
+    const rows = clampInt(src.rows, LIMITS.rows.min, LIMITS.rows.max, d.rows);
     const typeCount = clampInt(src.typeCount, LIMITS.types.min, LIMITS.types.max, d.typeCount);
     const diagonal = src.diagonal === undefined || src.diagonal === null ? d.diagonal : !!src.diagonal;
     const pushMode = src.pushMode === 'row' ? 'row' : 'adjacent';
-
-    // Trop de colonnes vides : on retire d'abord à droite, puis à gauche.
-    while (cols - leftEmpty - rightEmpty < LIMITS.minActiveCols) {
-      if (rightEmpty > 0) rightEmpty -= 1;
-      else if (leftEmpty > 0) leftEmpty -= 1;
-      else break;
-    }
-    return { cols, rows, leftEmpty, rightEmpty, typeCount, diagonal, pushMode };
+    return { cols, rows, typeCount, diagonal, pushMode };
   }
 
   function makeRng(seed) {
@@ -1082,7 +1069,7 @@
 
   function makeState(config, grid, nextId, seed) {
     const state = {
-      config: { cols: config.cols, rows: config.rows, leftEmpty: config.leftEmpty, rightEmpty: config.rightEmpty, typeCount: config.typeCount, diagonal: config.diagonal !== false, pushMode: config.pushMode === 'row' ? 'row' : 'adjacent' },
+      config: { cols: config.cols, rows: config.rows, typeCount: config.typeCount, diagonal: config.diagonal !== false, pushMode: config.pushMode === 'row' ? 'row' : 'adjacent' },
       rows: config.rows,
       cols: config.cols,
       grid,
