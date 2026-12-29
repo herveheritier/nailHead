@@ -215,7 +215,7 @@
           <div>
             <h3>Éliminer un groupe</h3>
             <p>Quand le plateau est stable, toutes les pièces identiques reliées par un bord forment un ensemble. Un ensemble de 4 pièces ou plus est éliminé. Sont identiques les pièces qui ont la même couleur et la même forme.</p>
-            <p>Par défaut, deux pièces identiques qui se touchent par un coin (en diagonale) font aussi partie du même ensemble. Le réglage <strong>Inclure les contacts en diagonale</strong>, dans Paramètres, permet de les exclure.</p>
+            <p>Deux pièces identiques qui se touchent par un coin (en diagonale) font aussi partie du même ensemble.</p>
             <p>Avant de disparaître, les pièces du groupe sont mises en évidence un instant : elles grandissent, s’entourent d’un halo lumineux et les autres pièces s’assombrissent pour laisser le temps d’observer la forme du regroupement.</p>
             <p>Un groupe de <em>n</em> pièces rapporte <strong>10 × n + 5 × (n − 4)</strong> points. Si une élimination provoque une chute qui forme un nouveau groupe, la deuxième élimination du même coup est multipliée par 2, la troisième par 3, et ainsi de suite.</p>
             <p>Après une élimination, les pièces restantes se tassent, puis autant de nouvelles pièces que de pièces éliminées arrivent par le haut de la grille, dans les colonnes touchées, et tombent à leur tour.</p>
@@ -248,7 +248,7 @@
           </div>
           <button type="button" class="icon-btn" data-close="settingsModal" aria-label="Fermer les paramètres">×</button>
         </div>
-        <p class="modal-lead">Choisissez la taille de la grille, les types de pièces, le regroupement en diagonale et la façon de pousser une ligne. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
+        <p class="modal-lead">Choisissez la taille de la grille, les types de pièces et la façon de pousser une ligne. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
 
         <div class="field-grid">
           <label class="field">
@@ -279,14 +279,6 @@
               <button type="button" data-step="1" data-target="setTypes" aria-label="Augmenter le nombre de types de pièces">+</button>
             </div>
             <small id="typesHint">De 3 à 8 types. Chaque type a sa couleur et sa forme.</small>
-          </label>
-
-          <label class="field field-wide check-field">
-            <input id="setDiagonal" class="check-input" type="checkbox" checked>
-            <span class="check-text">
-              <span>Inclure les contacts en diagonale</span>
-              <small>Les pièces identiques qui se touchent par un coin font partie du même groupe. Exclu, seul le contact par un bord compte.</small>
-            </span>
           </label>
 
           <div class="field field-wide">

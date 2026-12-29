@@ -71,7 +71,6 @@
     settingsPreview: document.getElementById('settingsPreview'),
     settingsError: document.getElementById('settingsError'),
     settingsApply: document.getElementById('settingsApply'),
-    setDiagonal: document.getElementById('setDiagonal'),
     pushModeInputs: document.querySelectorAll('input[name="setPushMode"]'),
     typesHint: document.getElementById('typesHint'),
     legendItems: []
@@ -297,7 +296,6 @@
     els.configSummary.innerHTML =
       '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong><br>' +
       '<strong>' + c.typeCount + ' types</strong> de pièces<br>' +
-      'Diagonale : <strong>' + (c.diagonal ? 'incluse' : 'exclue') + '</strong> · ' +
       'Poussée : <strong>' + (c.pushMode === 'row' ? 'toute la ligne' : 'pièces adjacentes') + '</strong><br>' +
       '<strong>' + formatNumber(state.startPieces) + '</strong> pièces au départ';
   }
@@ -985,7 +983,6 @@
       const input = $(f.id);
       if (input) input.value = String(config[f.key]);
     }
-    if (els.setDiagonal) els.setDiagonal.checked = config.diagonal !== false;
     if (els.pushModeInputs) {
       for (const input of els.pushModeInputs) input.checked = input.value === config.pushMode;
     }
@@ -1004,7 +1001,6 @@
       }
       raw[f.key] = value;
     }
-    raw.diagonal = els.setDiagonal ? !!els.setDiagonal.checked : true;
     raw.pushMode = 'adjacent';
     if (els.pushModeInputs) {
       for (const input of els.pushModeInputs) if (input.checked) raw.pushMode = input.value;
@@ -1037,8 +1033,6 @@
       '<span>Grille <strong>' + c.cols + ' × ' + c.rows + '</strong></span>' +
       '<span class="sep">·</span>' +
       '<span><strong>' + c.typeCount + ' types</strong> : ' + types + '</span>' +
-      '<span class="sep">·</span>' +
-      '<span>Diagonale <strong>' + (c.diagonal ? 'incluse' : 'exclue') + '</strong></span>' +
       '<span class="sep">·</span>' +
       '<span>Poussée <strong>' + (c.pushMode === 'row' ? 'toute la ligne' : 'pièces adjacentes') + '</strong></span>';
   }
@@ -1181,7 +1175,6 @@
 
     if (els.settingsForm) {
       els.settingsForm.addEventListener('submit', onSettingsSubmit);
-      if (els.setDiagonal) els.setDiagonal.addEventListener('change', handleSettingsChange);
       for (const input of els.pushModeInputs) input.addEventListener('change', handleSettingsChange);
       const inputs = els.settingsForm.querySelectorAll('.num-input');
       for (const input of inputs) {

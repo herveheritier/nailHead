@@ -15,8 +15,7 @@
  *  - la gravité fait descendre d'une case, à chaque passe, toute pièce
  *    qui n'a pas de pièce juste en dessous ; le sol arrête la chute ;
  *  - dès que la grille est stable, tout groupe de 4 pièces identiques ou
- *    plus est éliminé (contact par un bord, et par un coin si le paramètre
- *    de jeu `diagonal` est actif, ce qui est le cas par défaut) ; la gravité
+ *    plus est éliminé (contact par un bord ou par un coin) ; la gravité
  *    reprend ensuite.
  */
 (function (root, factory) {
@@ -51,7 +50,6 @@
     cols: 8,
     rows: 8,
     typeCount: 8,
-    diagonal: true,
     pushMode: 'adjacent'
   });
 
@@ -72,9 +70,8 @@
     const cols = clampInt(src.cols, LIMITS.cols.min, LIMITS.cols.max, d.cols);
     const rows = clampInt(src.rows, LIMITS.rows.min, LIMITS.rows.max, d.rows);
     const typeCount = clampInt(src.typeCount, LIMITS.types.min, LIMITS.types.max, d.typeCount);
-    const diagonal = src.diagonal === undefined || src.diagonal === null ? d.diagonal : !!src.diagonal;
     const pushMode = src.pushMode === 'row' ? 'row' : 'adjacent';
-    return { cols, rows, typeCount, diagonal, pushMode };
+    return { cols, rows, typeCount, pushMode };
   }
 
   function makeRng(seed) {
@@ -138,14 +135,12 @@
   }
 
   /**
-   * Groupes connexes de même type, taille >= 4. Le contact par un bord compte
-   * toujours ; le contact par un coin (diagonale) compte si le paramètre de
-   * jeu `diagonal` n'est pas désactivé (il est actif par défaut).
+   * Groupes connexes de même type, taille >= 4. Le contact par un bord et le
+   * contact par un coin (diagonale) comptent tous les deux.
    */
   function findGroups(state, minSize) {
     const need = minSize || 4;
     const { grid, rows, cols } = state;
-    const diagonal = !(state.config && state.config.diagonal === false);
     const seen = new Uint8Array(rows * cols);
     const groups = [];
     const stack = [];
@@ -170,12 +165,10 @@
           if (cr < rows - 1) tryPush(pos + cols);
           if (cc > 0) tryPush(pos - 1);
           if (cc < cols - 1) tryPush(pos + 1);
-          if (diagonal) {
-            if (cr > 0 && cc > 0) tryPush(pos - cols - 1);
-            if (cr > 0 && cc < cols - 1) tryPush(pos - cols + 1);
-            if (cr < rows - 1 && cc > 0) tryPush(pos + cols - 1);
-            if (cr < rows - 1 && cc < cols - 1) tryPush(pos + cols + 1);
-          }
+          if (cr > 0 && cc > 0) tryPush(pos - cols - 1);
+          if (cr > 0 && cc < cols - 1) tryPush(pos - cols + 1);
+          if (cr < rows - 1 && cc > 0) tryPush(pos + cols - 1);
+          if (cr < rows - 1 && cc < cols - 1) tryPush(pos + cols + 1);
         }
 
         function tryPush(np) {
@@ -221,7 +214,6 @@
   function spawnReplacements(state, columnCounts, events) {
     const cfg = state.config || {};
     const typeCount = Math.max(1, cfg.typeCount || 3);
-    const useDiagonal = !(cfg.diagonal === false);
     const rng = makeRng(spawnSeed(state));
     const pieces = [];
     const types = [];
@@ -268,7 +260,7 @@
       for (let k = 0; k < types.length; k++) {
         cell.piece.type = types[k];
         state.grid[cell.r][cell.c] = cell.piece;
-        if (componentSize(state.grid, state.rows, state.cols, cell.r, cell.c, useDiagonal) < 4 && dfs(i + 1)) {
+        if (componentSize(state.grid, state.rows, state.cols, cell.r, cell.c) < 4 && dfs(i + 1)) {
           return true;
         }
         state.grid[cell.r][cell.c] = null;
@@ -285,7 +277,7 @@
         for (let t = 0; t < types.length; t++) {
           cell.piece.type = t;
           state.grid[cell.r][cell.c] = cell.piece;
-          const size = componentSize(state.grid, state.rows, state.cols, cell.r, cell.c, useDiagonal);
+          const size = componentSize(state.grid, state.rows, state.cols, cell.r, cell.c);
           if (size < bestSize) {
             bestSize = size;
             bestType = t;
@@ -718,8 +710,7 @@
     return String.fromCharCode.apply(null, bytes);
   }
 
-  function hasGroupBytes(bytes, rows, cols, diagonal) {
-    const useDiagonal = diagonal === undefined ? true : !!diagonal;
+  function hasGroupBytes(bytes, rows, cols) {
     const seen = new Uint8Array(rows * cols);
     const stack = [];
     for (let start = 0; start < bytes.length; start++) {
@@ -739,12 +730,10 @@
         if (pr < rows - 1) add(pos + cols);
         if (pc > 0) add(pos - 1);
         if (pc < cols - 1) add(pos + 1);
-        if (useDiagonal) {
-          if (pr > 0 && pc > 0) add(pos - cols - 1);
-          if (pr > 0 && pc < cols - 1) add(pos - cols + 1);
-          if (pr < rows - 1 && pc > 0) add(pos + cols - 1);
-          if (pr < rows - 1 && pc < cols - 1) add(pos + cols + 1);
-        }
+        if (pr > 0 && pc > 0) add(pos - cols - 1);
+        if (pr > 0 && pc < cols - 1) add(pos - cols + 1);
+        if (pr < rows - 1 && pc > 0) add(pos + cols - 1);
+        if (pr < rows - 1 && pc < cols - 1) add(pos + cols + 1);
       }
       function add(np) {
         if (!seen[np] && bytes[np] === type) {
@@ -762,7 +751,7 @@
    * par gravité. Retourne null si la poussée ne déplace rien, sinon
    * { state, scored }.
    */
-  function pushBytes(bytes, rows, cols, row, dir, seed, diagonal, pushMode) {
+  function pushBytes(bytes, rows, cols, row, dir, seed, pushMode) {
     const out = new Uint8Array(bytes);
     const base = row * cols;
     const oldLine = Array.prototype.slice.call(out.subarray(base, base + cols));
@@ -804,7 +793,7 @@
       }
     }
 
-    return { state: out, scored: hasGroupBytes(out, rows, cols, diagonal) };
+    return { state: out, scored: hasGroupBytes(out, rows, cols) };
   }
 
   /** Ordre des coups explorés : bas du plateau d'abord, puis vers le haut. */
@@ -833,7 +822,6 @@
       cols,
       order: moveOrder(rows),
       seed: (state.seed || 0) >>> 0,
-      diagonal: !(state.config && state.config.diagonal === false),
       pushMode: state.config && state.config.pushMode === 'row' ? 'row' : 'adjacent',
       visited: new Set(),
       parents: new Map(),
@@ -875,7 +863,7 @@
     while (search.head < search.queue.length && expanded < limit) {
       const current = search.queue[search.head++];
       for (const move of search.order) {
-        const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, search.diagonal, search.pushMode);
+        const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, search.pushMode);
         if (!result) continue;
 
         if (result.scored) {
@@ -944,7 +932,7 @@
   /* ------------------------------------------------------------------ */
 
   /** Taille du groupe de même type qui contient la pièce en (r, c). */
-  function componentSize(grid, rows, cols, r, c, diagonal) {
+  function componentSize(grid, rows, cols, r, c) {
     const type = grid[r][c].type;
     const seen = new Uint8Array(rows * cols);
     const stack = [r * cols + c];
@@ -960,12 +948,10 @@
       if (pr < rows - 1) visit(pr + 1, pc);
       if (pc > 0) visit(pr, pc - 1);
       if (pc < cols - 1) visit(pr, pc + 1);
-      if (diagonal) {
-        if (pr > 0 && pc > 0) visit(pr - 1, pc - 1);
-        if (pr > 0 && pc < cols - 1) visit(pr - 1, pc + 1);
-        if (pr < rows - 1 && pc > 0) visit(pr + 1, pc - 1);
-        if (pr < rows - 1 && pc < cols - 1) visit(pr + 1, pc + 1);
-      }
+      if (pr > 0 && pc > 0) visit(pr - 1, pc - 1);
+      if (pr > 0 && pc < cols - 1) visit(pr - 1, pc + 1);
+      if (pr < rows - 1 && pc > 0) visit(pr + 1, pc - 1);
+      if (pr < rows - 1 && pc < cols - 1) visit(pr + 1, pc + 1);
     }
     return size;
 
@@ -1002,7 +988,6 @@
     const grid = createEmptyGrid(rows, cols);
     let id = 1;
 
-    const useDiagonal = config.diagonal !== false;
     const hole = { r: 0, c: cols - 2 };
     const gem = Math.floor(rng() * typeCount);
 
@@ -1048,7 +1033,7 @@
       for (let k = 0; k < order.length; k++) {
         const t = order[k];
         grid[cell.r][cell.c] = { id: 0, type: t };
-        if (componentSize(grid, rows, cols, cell.r, cell.c, useDiagonal) < 4 && fill(i + 1)) {
+        if (componentSize(grid, rows, cols, cell.r, cell.c) < 4 && fill(i + 1)) {
           return true;
         }
         grid[cell.r][cell.c] = null;
@@ -1069,7 +1054,7 @@
 
   function makeState(config, grid, nextId, seed) {
     const state = {
-      config: { cols: config.cols, rows: config.rows, typeCount: config.typeCount, diagonal: config.diagonal !== false, pushMode: config.pushMode === 'row' ? 'row' : 'adjacent' },
+      config: { cols: config.cols, rows: config.rows, typeCount: config.typeCount, pushMode: config.pushMode === 'row' ? 'row' : 'adjacent' },
       rows: config.rows,
       cols: config.cols,
       grid,
