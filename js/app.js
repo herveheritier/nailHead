@@ -57,8 +57,6 @@
     newBtn: document.getElementById('newBtn'),
     brandLink: document.getElementById('brandLink'),
     legend: document.getElementById('legend'),
-    lastMoveValue: document.getElementById('lastMoveValue'),
-    bestChainValue: document.getElementById('bestChainValue'),
     configSummary: document.getElementById('configSummary'),
     statusPill: document.getElementById('statusPill'),
     statusText: document.getElementById('statusText'),
@@ -335,34 +333,9 @@
     els.piecesValue.title = 'Pièces restantes (maximum au départ : ' + formatNumber(state.startPieces) + ')';
   }
 
-  function updateLastMove() {
-    els.lastMoveValue.classList.remove('is-zero');
-    if (!lastMove) {
-      els.lastMoveValue.textContent = '—';
-      return;
-    }
-    if (lastMove.points > 0) {
-      els.lastMoveValue.textContent = '+' + formatNumber(lastMove.points);
-      bump(els.lastMoveValue);
-    } else {
-      els.lastMoveValue.textContent = '0';
-      els.lastMoveValue.classList.add('is-zero');
-    }
-  }
-
-  function updateMaxChain() {
-    els.bestChainValue.textContent = '×' + maxChain;
-  }
-
   function updateConfigSummary() {
     if (!state) return;
-    const c = state.config;
-    els.configSummary.innerHTML =
-      '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong><br>' +
-      '<strong>' + c.typeCount + ' types</strong> de pièces<br>' +
-      '<strong>' + formatNumber(state.startPieces) + '</strong> pièces au départ<br>' +
-      '<strong>Lignes et colonnes échangées</strong><br>' +
-      '<strong>' + modeLabel() + '</strong>';
+    els.configSummary.innerHTML = '<strong>' + modeLabel() + '</strong>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -868,8 +841,6 @@
     updateScoreUI(false);
     updatePiecesCount();
     updateLegend();
-    updateLastMove();
-    updateMaxChain();
     refreshControls();
     analyzeState(false, true);
   }
@@ -1102,8 +1073,6 @@
     updateScoreLabel();
     updateScoreUI(false);
     updatePiecesCount();
-    updateLastMove();
-    updateMaxChain();
 
     refreshControls();
     analyzeState(false, false);
