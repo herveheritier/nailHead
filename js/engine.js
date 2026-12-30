@@ -1119,12 +1119,8 @@
     return countPieces(state) === 0 ? 'victory' : 'defeat';
   }
 
-  /**
-   * Choisit un coup pour la machine : le coup légal qui rapporte le plus
-   * de points immédiats. À égalité, le choix est aléatoire.
-   */
-  function chooseMove(state) {
-    if (!state || state.gameOver) return null;
+  /** Tous les coups légaux du plateau, dans un ordre aléatoire. */
+  function legalMoves(state) {
     const moves = [];
     for (let r = 0; r < state.rows; r++) {
       for (const d of [-1, 1]) {
@@ -1136,21 +1132,54 @@
         if (canPush(state, c, d, 'col')) moves.push({ axis: 'col', row: c, dir: d });
       }
     }
-    if (moves.length === 0) return null;
     for (let i = moves.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = moves[i];
       moves[i] = moves[j];
       moves[j] = tmp;
     }
+    return moves;
+  }
+
+  /** Meilleur gain immédiat disponible sur un plateau (0 si aucun coup ne marque). */
+  function bestImmediateGain(state) {
+    let best = 0;
+    for (const mv of legalMoves(state)) {
+      const sim = cloneForSim(state);
+      const res = push(sim, mv.row, mv.dir, mv.axis);
+      if (res.ok && res.turnPoints > best) best = res.turnPoints;
+    }
+    return best;
+  }
+
+  /**
+   * Choisit un coup pour la machine selon son niveau :
+   * - 'debutant' : coup légal au hasard ;
+   * - 'confirme' : meilleur gain immédiat ;
+   * - 'expert' : meilleur gain immédiat en tenant compte du meilleur
+   *   gain immédiat laissé à l'adversaire ensuite (pénalisé à 55 %).
+   * À égalité, le choix est aléatoire.
+   */
+  function chooseMove(state, level) {
+    if (!state || state.gameOver) return null;
+    const lvl = level === 'debutant' || level === 'expert' ? level : 'confirme';
+    const moves = legalMoves(state);
+    if (moves.length === 0) return null;
+    if (lvl === 'debutant') return moves[0];
+
     let best = moves[0];
-    let bestScore = -1;
+    let bestScore = -Infinity;
     for (const mv of moves) {
       const sim = cloneForSim(state);
       const res = push(sim, mv.row, mv.dir, mv.axis);
       if (!res.ok) continue;
-      if (res.turnPoints > bestScore) {
-        bestScore = res.turnPoints;
+      let value = res.turnPoints;
+      if (lvl === 'expert') {
+        const reply = countPieces(sim) === 0 ? 0 : bestImmediateGain(sim);
+        value = res.turnPoints - 0.55 * reply;
+      }
+      if (value > bestScore) {
+        bestScore = value;
         best = mv;
       }
     }

@@ -693,7 +693,8 @@
     let activeBoundary = -1;
     let activeIsHint = false;
     let vertical = false;
-    if (sc.hint && sc.interactive) {
+    const hintVisible = !!(sc.hint && (sc.interactive || sc.hint.preview));
+    if (hintVisible) {
       activeIsHint = true;
       vertical = (sc.hint.axis || 'row') === 'col';
       activeBoundary = boundaryIndex(sc.hint.line, sc.hint.dir);
@@ -807,7 +808,7 @@
       const enabled = !!(sc.interactive && b.can);
       const hovered = !!(sc.interactive && sc.hover && b.axis === hoverAxis && b.boundary === hoverB &&
         (hoverSlot === undefined || b.slot === hoverSlot));
-      const isHint = !!(sc.interactive && sc.hint && b.axis === hintAxis && b.boundary === hintB);
+      const isHint = !!(sc.hint && (sc.interactive || sc.hint.preview) && b.axis === hintAxis && b.boundary === hintB);
       const shaking = !!(sc.shake && b.axis === shakeAxis && b.boundary === shakeB &&
         (shakeSlot === undefined || b.slot === shakeSlot));
 

@@ -90,10 +90,16 @@
   let best = loadBest();
 
   let gameMode = 'solo';
+  let machineLevel = 'confirme';
   let playerScores = [0, 0];
   let activePlayer = 0;
   let machinePending = false;
   let machineTimer = null;
+  let machineDotTimer = null;
+  const MACHINE_THINK = { debutant: 900, confirme: 1300, expert: 1700 };
+  const MACHINE_PREVIEW = 1600;
+  const MACHINE_ACT = 320;
+  const MACHINE_PACE = 1.5;
 
   let displayScore = 0;
   let recordAtStart = 0;
@@ -275,10 +281,16 @@
   /* Affichage des compteurs                                             */
   /* ------------------------------------------------------------------ */
 
+  function machineLevelLabel() {
+    if (machineLevel === 'debutant') return 'Débutant';
+    if (machineLevel === 'expert') return 'Expert';
+    return 'Confirmé';
+  }
+
   function modeLabel() {
-    if (gameMode === 'versus') return 'Contre un adversaire';
-    if (gameMode === 'machine') return 'Contre la machine';
-    return 'Solitaire';
+    if (gameMode === 'versus') return 'Humain vs Humain';
+    if (gameMode === 'machine') return 'Contre la machine (' + machineLevelLabel() + ')';
+    return 'En solitaire';
   }
 
   function updateScoreLabel() {
@@ -650,8 +662,9 @@
     window.setTimeout(function () { pop.remove(); }, 1600);
   }
 
-  async function animateEvent(ev, myEpoch) {
+  async function animateEvent(ev, myEpoch, pace) {
     if (myEpoch !== epoch) return false;
+    const k_pace = pace || 1;
 
     if (ev.kind === 'spawn') {
       // Nouvelles pièces ajoutées après une élimination : elles surgissent
@@ -664,7 +677,7 @@
         visual.set(sp.id, p);
         items.push(p);
       }
-      const ok = await tween(MOTION.spawn, function (t) {
+      const ok = await tween(MOTION.spawn * k_pace, function (t) {
         const k = 1 - Math.pow(1 - t, 3);
         for (const p of items) {
           p.scale = 0.25 + 0.75 * k + 0.12 * Math.sin(Math.PI * t);
@@ -693,7 +706,7 @@
         if (pos === row) items.push({ p: p, from: row, to: other });
         else if (pos === other) items.push({ p: p, from: other, to: row });
       }
-      return tween(MOTION.shift, function (t) {
+      return tween(MOTION.shift * k_pace, function (t) {
         const k = easeInOutQuad(t);
         for (const it of items) {
           if (colAxis) it.p.c = it.from + (it.to - it.from) * k;
@@ -708,7 +721,7 @@
         const p = visual.get(m.id);
         if (p) items.push({ p: p, fromR: p.r, toR: m.toR, fromC: p.c, toC: m.toC });
       }
-      return tween(MOTION.fall, function (t) {
+      return tween(MOTION.fall * k_pace, function (t) {
         const k = t * t;
         for (const it of items) {
           it.p.r = it.fromR + (it.toR - it.fromR) * k;
@@ -746,7 +759,7 @@
       // tandis que les autres pièces s'assombrissent. La forme du
       // regroupement reste ainsi lisible avant la disparition.
       if (targets.length > 0) {
-        const revealOk = await tween(MOTION.reveal, function (t) {
+        const revealOk = await tween(MOTION.reveal * k_pace, function (t) {
           const ramp = Math.min(1, t / 0.2);
           const pulse = reducedMotion ? 0 : 0.5 - 0.5 * Math.cos(t * Math.PI * 4);
           for (const p of targets) {
@@ -772,7 +785,7 @@
       spawnScorePopup(popPos.x, popPos.y, '+' + formatNumber(ev.points), sub, '');
 
       if (targets.length > 0) {
-        const ok = await tween(MOTION.remove, function (t) {
+        const ok = await tween(MOTION.remove * k_pace, function (t) {
           const k = easeInCubic(t);
           for (const p of targets) {
             p.scale = 1.1 * (1 - 0.9 * k);
@@ -789,7 +802,7 @@
     return true;
   }
 
-  async function performPush(line, dir, axis) {
+  async function performPush(line, dir, axis, pace) {
     if (!isInteractive()) return;
     const myEpoch = epoch;
 
@@ -820,7 +833,7 @@
       } else if (ev.kind === 'spawn') {
         setStatus('De nouvelles pièces arrivent par le haut…', 'busy');
       }
-      const ok = await animateEvent(ev, myEpoch);
+      const ok = await animateEvent(ev, myEpoch, pace);
       if (!ok || myEpoch !== epoch) return;
     }
 
@@ -872,7 +885,7 @@
     } else if (gameMode === 'versus') {
       setStatus(activePlayer === 0 ? 'Au tour du joueur 1.' : 'Au tour du joueur 2.', 'idle');
     } else if (activePlayer === 1) {
-      setStatus('La machine réfléchit…', 'analyzing');
+      setStatus('La machine (' + machineLevelLabel() + ') réfléchit…', 'analyzing');
     } else {
       setStatus('À vous de jouer.', 'idle');
     }
@@ -883,9 +896,18 @@
       window.clearTimeout(machineTimer);
       machineTimer = null;
     }
+    if (machineDotTimer !== null) {
+      window.clearInterval(machineDotTimer);
+      machineDotTimer = null;
+    }
     machinePending = false;
   }
 
+  /**
+   * Fait jouer la machine après un temps de réflexion visible : un temps
+   * d'attente propre au niveau, avec des points animés dans le message,
+   * puis une courte pause avant la poussée pour que le joueur suive.
+   */
   function scheduleMachineMove() {
     if (gameMode !== 'machine' || activePlayer !== 1 || gameOver) return;
     clearMachine();
@@ -893,30 +915,94 @@
     refreshControls();
     setTurnStatus();
     const myEpoch = epoch;
-    let delay = reducedMotion ? 450 : 750;
+    const level = machineLevel;
+    const scale = reducedMotion ? 0.5 : 1;
+    const thinkDelay = Math.round((MACHINE_THINK[level] || MACHINE_THINK.confirme) * scale);
+    const actDelay = Math.round(MACHINE_ACT * scale);
+    const base = 'La machine (' + machineLevelLabel() + ') réfléchit';
+    let dots = 0;
 
-    function tick() {
+    function valid() {
+      return myEpoch === epoch && !gameOver && gameMode === 'machine' && activePlayer === 1;
+    }
+
+    function stopDots() {
+      if (machineDotTimer !== null) {
+        window.clearInterval(machineDotTimer);
+        machineDotTimer = null;
+      }
+    }
+
+    function startDots() {
+      stopDots();
+      dots = 1;
+      setStatus(base + '.', 'analyzing');
+      machineDotTimer = window.setInterval(function () {
+        dots = dots % 3 + 1;
+        setStatus(base + '.'.repeat(dots), 'analyzing');
+      }, 400);
+    }
+
+    function think() {
       machineTimer = null;
-      if (myEpoch !== epoch || gameOver || gameMode !== 'machine' || activePlayer !== 1) {
+      if (!valid()) {
         machinePending = false;
         return;
       }
       if (modalId) {
-        delay = 350;
-        machineTimer = window.setTimeout(tick, delay);
+        stopDots();
+        machineTimer = window.setTimeout(think, 300);
         return;
       }
-      machinePending = false;
-      const move = E.chooseMove(state);
+      stopDots();
+      setStatus(base + '…', 'analyzing');
+      const move = E.chooseMove(state, level);
+      if (!valid()) {
+        machinePending = false;
+        return;
+      }
       if (!move) {
+        machinePending = false;
         refreshControls();
         setTurnStatus();
         return;
       }
-      performPush(move.row, move.dir, move.axis);
+      const axis = move.axis || 'row';
+      const b = move.dir === 1 ? move.row : move.row - 1;
+      const lineName = axis === 'col' ? 'colonnes' : 'lignes';
+      setStatus('La machine va échanger les ' + lineName + ' ' + (b + 1) + ' et ' + (b + 2) + '.', 'busy');
+      renderer.updateScene({
+        hint: { line: move.row, dir: move.dir, axis: axis, start: performance.now(), preview: true },
+        hover: null
+      });
+
+      // Étape 1 : montrer les deux lignes (ou colonnes) que la machine va
+      // échanger, avec un temps d'observation.
+      const previewDelay = Math.round(MACHINE_PREVIEW * scale);
+      machineTimer = window.setTimeout(function () {
+        machineTimer = null;
+        if (!valid()) {
+          machinePending = false;
+          return;
+        }
+        renderer.updateScene({ hint: null });
+        setStatus('La machine joue son coup…', 'busy');
+        // Étape 2 : jouer le coup, avec des animations plus lentes pour
+        // que chaque opération (échange, chute, élimination, arrivée) soit lisible.
+        machineTimer = window.setTimeout(function () {
+          machineTimer = null;
+          if (!valid()) {
+            machinePending = false;
+            return;
+          }
+          machinePending = false;
+          performPush(move.row, move.dir, axis, reducedMotion ? 1 : MACHINE_PACE);
+        }, actDelay);
+      }, previewDelay);
     }
 
-    machineTimer = window.setTimeout(tick, delay);
+    startDots();
+    machineTimer = window.setTimeout(think, thinkDelay);
   }
 
   /* ------------------------------------------------------------------ */
@@ -960,13 +1046,14 @@
   /* Nouvelle partie                                                     */
   /* ------------------------------------------------------------------ */
 
-  function startNewGame(nextConfig, mode) {
+  function startNewGame(nextConfig, mode, level) {
     if (!renderer) return;
 
     cancelAnalysis();
     epoch += 1;
     clearMachine();
     if (mode === 'solo' || mode === 'versus' || mode === 'machine') gameMode = mode;
+    if (level === 'debutant' || level === 'confirme' || level === 'expert') machineLevel = level;
 
     animating = false;
     analyzing = false;
@@ -1321,7 +1408,14 @@
       btn.addEventListener('click', function () {
         const mode = btn.dataset.mode;
         closeModal('modeModal');
-        startNewGame(config, mode);
+        startNewGame(config, mode, mode === 'machine' ? machineLevel : undefined);
+      });
+    }
+    const levelChoices = document.querySelectorAll('.level-choice[data-level]');
+    for (const btn of levelChoices) {
+      btn.addEventListener('click', function () {
+        closeModal('modeModal');
+        startNewGame(config, 'machine', btn.dataset.level);
       });
     }
     els.overlayReplay.addEventListener('click', function () {

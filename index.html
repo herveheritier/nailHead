@@ -146,7 +146,7 @@
         </div>
         <button type="button" class="icon-btn" data-close="rulesModal" aria-label="Fermer les règles">×</button>
       </div>
-      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces. Le bouton + en haut à droite ouvre le choix du mode : solitaire, contre un adversaire ou contre la machine.</p>
+      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces. Le bouton + en haut à droite ouvre le choix du mode : En solitaire, Humain vs Humain, ou contre la machine (Débutant, Confirmé ou Expert).</p>
 
       <section class="help-section">
         <h3>Comment jouer</h3>
@@ -258,17 +258,22 @@
       <p class="modal-lead">Choisissez comment jouer sur ce plateau.</p>
       <div class="mode-list">
         <button type="button" class="mode-choice" data-mode="solo">
-          <strong>Solitaire</strong>
-          <span>Vous jouez seul et cumulez les points.</span>
+          <strong>En solitaire</strong>
         </button>
         <button type="button" class="mode-choice" data-mode="versus">
-          <strong>Contre un adversaire</strong>
-          <span>Deux joueurs jouent chacun leur tour sur le même plateau.</span>
+          <strong>Humain vs Humain</strong>
         </button>
-        <button type="button" class="mode-choice" data-mode="machine">
-          <strong>Contre la machine</strong>
-          <span>Vous jouez, puis la machine joue son coup.</span>
-        </button>
+        <div class="level-list" role="group" aria-label="Jouer contre la machine">
+          <button type="button" class="level-choice" data-level="debutant">
+            <strong>Débutant contre la machine</strong>
+          </button>
+          <button type="button" class="level-choice" data-level="confirme">
+            <strong>Confirmé contre la machine</strong>
+          </button>
+          <button type="button" class="level-choice" data-level="expert">
+            <strong>Expert contre la machine</strong>
+          </button>
+        </div>
       </div>
     </section>
   </div>
