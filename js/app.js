@@ -452,9 +452,11 @@
       shake: null
     });
     els.hintBtn.classList.add('has-hint');
+    const axis = move.axis || 'row';
+    const b = move.dir === 1 ? move.row : move.row - 1;
     setStatus(
-      'Indice : déplacez ' + lineWithIndex(move.row, move.axis) +
-      ' vers ' + directionLabel(move.dir, move.axis) + '.',
+      'Indice : échangez ' + (axis === 'col' ? 'les colonnes ' : 'les lignes ') +
+      (b + 1) + ' et ' + (b + 2) + '.',
       'hint'
     );
     updateCursor();
@@ -464,7 +466,7 @@
     if (!isInteractive() || !state) return;
     if (currentHint) {
       showHint(currentHint);
-      showToast('Cliquez sur la flèche lumineuse pour pousser la ligne.', 2000);
+      showToast('Cliquez sur le bouton lumineux entre les deux lignes ou colonnes.', 2000);
       return;
     }
     analyzeState(true);
@@ -862,16 +864,15 @@
     const hitAxis = hit.axis || 'row';
     if (!E.canPush(state, hit.line, hit.dir, hitAxis)) {
       const start = performance.now();
-      renderer.updateScene({ shake: { axis: hitAxis, line: hit.line, side: hit.side, start: start } });
+      renderer.updateScene({ shake: { axis: hitAxis, line: hit.line, dir: hit.dir, side: hit.side, slot: hit.slot, start: start } });
       window.setTimeout(function () {
         if (renderer.scene.shake && renderer.scene.shake.start === start) {
           renderer.updateScene({ shake: null });
         }
       }, 380);
       showToast(
-        'Cette ' + (hitAxis === 'col' ? 'colonne' : 'ligne') + ' ne peut pas être ' +
-        'déplacée vers ' + directionLabel(hit.dir, hitAxis) +
-        ' : elle est déjà au bord de la grille.',
+        (hitAxis === 'col' ? 'Ces deux colonnes' : 'Ces deux lignes') +
+        ' sont vides : il n’y a rien à échanger.',
         2800
       );
       return;
@@ -892,8 +893,8 @@
     }
     const hit = hitFromEvent(e);
     const same = (hit === null && hover === null) ||
-      (hit && hover && hit.line === hover.line && hit.side === hover.side &&
-        (hit.axis || 'row') === (hover.axis || 'row'));
+      (hit && hover && hit.line === hover.line && hit.dir === hover.dir &&
+        hit.slot === hover.slot && (hit.axis || 'row') === (hover.axis || 'row'));
     if (same) return;
     hover = hit;
     renderer.updateScene({ hover: hover });

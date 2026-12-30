@@ -71,7 +71,7 @@
             <span class="step-num" aria-hidden="true">1</span>
             <div>
               <strong>Échangez deux lignes ou deux colonnes</strong>
-              <p>Cliquez sur une flèche. Une flèche autour d’une rangée échange son contenu avec la rangée voisine, au-dessus ou en dessous. Une flèche autour d’une colonne échange son contenu avec la colonne voisine, à gauche ou à droite. Toutes les cases sont remplies au départ.</p>
+              <p>Cliquez sur le bouton placé à gauche, entre deux lignes, ou en haut, entre deux colonnes. Le bouton entre deux lignes échange tout le contenu de ces deux lignes. Le bouton entre deux colonnes échange tout le contenu de ces deux colonnes. Toutes les cases sont remplies au départ.</p>
             </div>
           </li>
           <li>
@@ -106,7 +106,7 @@
 
       <section class="board-column" aria-label="Plateau de jeu">
         <div class="board-host" id="boardHost">
-          <canvas id="glCanvas" role="img" aria-label="Plateau de jeu Cascade. Cliquez sur une flèche pour échanger deux lignes ou deux colonnes.">
+          <canvas id="glCanvas" role="img" aria-label="Plateau de jeu Cascade. Cliquez sur le bouton entre deux lignes ou deux colonnes pour les échanger.">
             Votre navigateur ne prend pas en charge WebGL. Activez-le pour jouer à Cascade.
           </canvas>
           <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
@@ -143,7 +143,7 @@
             <span class="status-dot" aria-hidden="true"></span>
             <span id="statusText">À vous de jouer</span>
           </div>
-          <div class="hint-line">Cliquez sur une flèche pour échanger deux lignes ou deux colonnes.</div>
+          <div class="hint-line">Cliquez sur le bouton entre deux lignes ou deux colonnes pour les échanger.</div>
         </div>
       </section>
 
@@ -191,8 +191,8 @@
           <span class="rule-icon" aria-hidden="true">⇅</span>
           <div>
             <h3>Échanger deux lignes ou deux colonnes</h3>
-            <p>Chaque rangée qui contient des pièces affiche une flèche vers le haut et une flèche vers le bas, à gauche et à droite. La flèche du haut échange tout le contenu de la rangée avec la rangée juste au-dessus ; la flèche du bas l’échange avec la rangée juste en dessous. La rangée du haut ne peut pas monter, la rangée du bas ne peut pas descendre.</p>
-            <p>Chaque colonne qui contient des pièces affiche une flèche vers la gauche et une flèche vers la droite, au-dessus et au-dessous. La flèche de gauche échange tout le contenu de la colonne avec la colonne juste à gauche ; celle de droite avec la colonne juste à droite. La colonne de gauche ne peut pas aller à gauche, celle de droite ne peut pas aller à droite.</p>
+            <p>Des boutons sont placés hors de la grille, comme avant. À gauche, un bouton se trouve entre chaque paire de lignes voisines. Il porte une flèche vers le haut et une flèche vers le bas. Cliquez dessus pour échanger tout le contenu des deux lignes.</p>
+            <p>En haut, un bouton se trouve entre chaque paire de colonnes voisines. Il porte une flèche vers la gauche et une flèche vers la droite. Cliquez dessus pour échanger tout le contenu des deux colonnes.</p>
             <p>Les types de pièces n’ont aucune importance. Aucune pièce ne sort de la grille : les deux rangées (ou colonnes) échangent tout leur contenu, puis la gravité et les éliminations s’appliquent normalement.</p>
           </div>
         </article>

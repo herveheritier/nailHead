@@ -203,10 +203,18 @@
     buttonBgHover: rgb('#284683'),
     buttonBgHint: rgb('#5b3d10'),
     buttonBgBlocked: rgb('#2a1420'),
-    buttonRing: rgb('#7f9bea'),
-    buttonRingHover: rgb('#a8d6ff'),
-    buttonRingHint: rgb('#ffd27a'),
-    buttonRingBlocked: rgb('#ff6b7c'),
+    buttonFaceA: rgb('#28437c'),
+    buttonFaceB: rgb('#0b1430'),
+    buttonFaceHoverA: rgb('#4f9fe0'),
+    buttonFaceHoverB: rgb('#163062'),
+    buttonFaceHintA: rgb('#d9ab5c'),
+    buttonFaceHintB: rgb('#4d3410'),
+    buttonFaceBlockedA: rgb('#9a4557'),
+    buttonFaceBlockedB: rgb('#30101b'),
+    buttonRing: rgb('#a9c4ff'),
+    buttonRingHover: rgb('#d9f1ff'),
+    buttonRingHint: rgb('#ffe2a6'),
+    buttonRingBlocked: rgb('#ff8b9a'),
     arrow: rgb('#d9e6ff'),
     arrowHint: rgb('#fff6de'),
     amber: rgb('#ffbe55'),
@@ -376,6 +384,12 @@
     const originY = (H - totalH) / 2;
     const boardLeft = originX + rail;
     const boardTop = originY + rail;
+    // Un bouton d'échange par séparation, placé hors de la grille :
+    // à gauche entre deux lignes, et en haut entre deux colonnes.
+    const rowBtnY = [];
+    const colBtnX = [];
+    for (let k = 0; k < rows - 1; k++) rowBtnY.push(boardTop + (k + 1) * cell);
+    for (let j = 0; j < cols - 1; j++) colBtnX.push(boardLeft + (j + 1) * cell);
     this.layout = {
       W, H, rows, cols, cell, rail,
       originX, originY,
@@ -386,7 +400,10 @@
       leftButtonX: boardLeft - rail * 0.5,
       rightButtonX: boardLeft + boardW + rail * 0.5,
       topButtonY: boardTop - rail * 0.5,
-      bottomButtonY: boardTop + boardH + rail * 0.5
+      bottomButtonY: boardTop + boardH + rail * 0.5,
+      rowBtnX: boardLeft - rail * 0.5,
+      colBtnY: boardTop - rail * 0.5,
+      rowBtnY, colBtnX
     };
   };
 
@@ -398,25 +415,67 @@
     };
   };
 
-  /** Renvoie { line, side, dir } sous le pointeur, ou null. */
+  /** Indice du bouton situé entre la ligne `line` et sa voisine selon `dir`. */
+  function boundaryIndex(line, dir) {
+    return dir === -1 ? line - 1 : line;
+  }
+
+  Renderer.prototype._rowPush = function (L, k) {
+    const sc = this.scene;
+    if (sc.canPos && sc.canPos[k]) return { axis: 'row', line: k, side: 1, dir: 1 };
+    if (k + 1 < L.rows && sc.canNeg && sc.canNeg[k + 1]) return { axis: 'row', line: k + 1, side: -1, dir: -1 };
+    return { axis: 'row', line: k, side: 1, dir: 1 };
+  };
+
+  Renderer.prototype._colPush = function (L, j) {
+    const sc = this.scene;
+    if (sc.canColPos && sc.canColPos[j]) return { axis: 'col', line: j, side: 1, dir: 1 };
+    if (j + 1 < L.cols && sc.canColNeg && sc.canColNeg[j + 1]) return { axis: 'col', line: j + 1, side: -1, dir: -1 };
+    return { axis: 'col', line: j, side: 1, dir: 1 };
+  };
+
+  /** Renvoie { axis, line, side, dir } sous le pointeur, ou null. */
   Renderer.prototype.hitTestPush = function (x, y) {
     const L = this.layout;
     const sc = this.scene;
     if (!L || !sc.interactive) return null;
     if (x < 0 || y < 0 || x > L.W || y > L.H) return null;
-    const reach = L.cell * 0.46;
+    const reachAcross = L.rail * 0.48;
+    const reachAlong = L.cell * 0.38;
 
-    // Flèches des rangées : haut / bas, dans les marges gauche et droite.
-    const row = Math.floor((y - L.boardTop) / L.cell);
-    if (row >= 0 && row < L.rows && sc.lineHasPieces[row]) {
-      if (Math.abs(x - L.leftButtonX) <= reach) return { axis: 'row', line: row, side: -1, dir: -1 };
-      if (Math.abs(x - L.rightButtonX) <= reach) return { axis: 'row', line: row, side: 1, dir: 1 };
+    // Boutons entre deux lignes : pastilles verticales à gauche et à droite.
+    let rowSlot = 0;
+    if (Math.abs(x - L.leftButtonX) <= reachAcross) rowSlot = -1;
+    else if (Math.abs(x - L.rightButtonX) <= reachAcross) rowSlot = 1;
+    if (rowSlot !== 0) {
+      let bestK = -1;
+      let bestD = Infinity;
+      for (let k = 0; k < L.rowBtnY.length; k++) {
+        const d = Math.abs(y - L.rowBtnY[k]);
+        if (d <= reachAlong && d < bestD) { bestD = d; bestK = k; }
+      }
+      if (bestK >= 0) {
+        const hit = this._rowPush(L, bestK);
+        hit.slot = rowSlot;
+        return hit;
+      }
     }
-    // Flèches des colonnes : gauche / droite, dans les marges haute et basse.
-    const col = Math.floor((x - L.boardLeft) / L.cell);
-    if (col >= 0 && col < L.cols && sc.colHasPieces[col]) {
-      if (Math.abs(y - L.topButtonY) <= reach) return { axis: 'col', line: col, side: -1, dir: -1 };
-      if (Math.abs(y - L.bottomButtonY) <= reach) return { axis: 'col', line: col, side: 1, dir: 1 };
+    // Boutons entre deux colonnes : pastilles horizontales en haut et en bas.
+    let colSlot = 0;
+    if (Math.abs(y - L.topButtonY) <= reachAcross) colSlot = -1;
+    else if (Math.abs(y - L.bottomButtonY) <= reachAcross) colSlot = 1;
+    if (colSlot !== 0) {
+      let bestJ = -1;
+      let bestD = Infinity;
+      for (let j = 0; j < L.colBtnX.length; j++) {
+        const d = Math.abs(x - L.colBtnX[j]);
+        if (d <= reachAlong && d < bestD) { bestD = d; bestJ = j; }
+      }
+      if (bestJ >= 0) {
+        const hit = this._colPush(L, bestJ);
+        hit.slot = colSlot;
+        return hit;
+      }
     }
     return null;
   };
@@ -593,25 +652,33 @@
       mode: 1, colA: COLORS.white, alpha: 0.08
     });
 
-    const hoverLine = sc.hover ? sc.hover.line : -1;
-    const hintLine = sc.hint ? sc.hint.line : -1;
-    const activeLine = hintLine >= 0 ? hintLine : hoverLine;
-    const activeIsHint = hintLine >= 0;
-    const activeAxis = activeLine < 0 ? 'row' : (((activeIsHint ? sc.hint.axis : sc.hover.axis) || 'row'));
-    const vertical = activeAxis === 'col';
+    let activeBoundary = -1;
+    let activeIsHint = false;
+    let vertical = false;
+    if (sc.hint && sc.interactive) {
+      activeIsHint = true;
+      vertical = (sc.hint.axis || 'row') === 'col';
+      activeBoundary = boundaryIndex(sc.hint.line, sc.hint.dir);
+    } else if (sc.hover && sc.interactive) {
+      vertical = (sc.hover.axis || 'row') === 'col';
+      activeBoundary = boundaryIndex(sc.hover.line, sc.hover.dir);
+    }
+    const maxBoundary = (vertical ? L.cols : L.rows) - 2;
+    if (activeBoundary < 0 || activeBoundary > maxBoundary) activeBoundary = -1;
     const pulse = 0.5 + 0.5 * Math.sin(now / 190);
+    const pairSpan = L.cell * 2;
 
-    // Bandeau de la rangée (ou de la colonne) survolée / indiquée.
-    if (activeLine >= 0) {
+    // Bandeau des deux lignes (ou colonnes) concernées par l'échange.
+    if (activeBoundary >= 0) {
       if (vertical) {
-        const x = L.boardLeft + activeLine * L.cell + 2;
-        this.roundRect(x, L.boardTop - pad + 2, L.cell - 4, L.boardH + 2 * pad - 4, L.cell * 0.24, {
+        const x = L.boardLeft + activeBoundary * L.cell + 2;
+        this.roundRect(x, L.boardTop - pad + 2, pairSpan - 4, L.boardH + 2 * pad - 4, L.cell * 0.24, {
           mode: 1, colA: activeIsHint ? COLORS.rowHint : COLORS.rowHover,
           alpha: activeIsHint ? 0.055 + 0.06 * pulse : 0.07, softPx: 1
         });
       } else {
-        const y = L.boardTop + activeLine * L.cell + 2;
-        this.roundRect(L.boardLeft - pad + 2, y, L.boardW + 2 * pad - 4, L.cell - 4, L.cell * 0.24, {
+        const y = L.boardTop + activeBoundary * L.cell + 2;
+        this.roundRect(L.boardLeft - pad + 2, y, L.boardW + 2 * pad - 4, pairSpan - 4, L.cell * 0.24, {
           mode: 1, colA: activeIsHint ? COLORS.rowHint : COLORS.rowHover,
           alpha: activeIsHint ? 0.055 + 0.06 * pulse : 0.07, softPx: 1
         });
@@ -632,16 +699,18 @@
       }
     }
 
-    // Contour des cases de la ligne active.
-    if (activeLine >= 0) {
+    // Contour des cases des deux lignes (ou colonnes) actives.
+    if (activeBoundary >= 0) {
       const ringCol = activeIsHint ? COLORS.amber : COLORS.cyan;
       const ringA = activeIsHint ? 0.3 + 0.35 * pulse : 0.3;
       const count = vertical ? L.rows : L.cols;
-      for (let i = 0; i < count; i++) {
-        const cc = vertical ? this.cellCenter(i, activeLine) : this.cellCenter(activeLine, i);
-        this.roundRect(cc.x - wellHalf, cc.y - wellHalf, wellHalf * 2, wellHalf * 2, wellRadius, {
-          mode: 2, colA: ringCol, alpha: ringA, strokePx: activeIsHint ? 2 : 1.4
-        });
+      for (const line of [activeBoundary, activeBoundary + 1]) {
+        for (let i = 0; i < count; i++) {
+          const cc = vertical ? this.cellCenter(i, line) : this.cellCenter(line, i);
+          this.roundRect(cc.x - wellHalf, cc.y - wellHalf, wellHalf * 2, wellHalf * 2, wellRadius, {
+            mode: 2, colA: ringCol, alpha: ringA, strokePx: activeIsHint ? 2 : 1.4
+          });
+        }
       }
     }
 
@@ -658,131 +727,160 @@
   Renderer.prototype._drawButtons = function (now) {
     const L = this.layout;
     const sc = this.scene;
-    const btnHalf = Math.min(L.rail * 0.31, L.cell * 0.32);
+    const railThick = Math.min(L.rail * 0.62, L.cell * 0.54);
+    const pillLong = L.cell * 0.56;
     const buttons = [];
 
-    // Boutons des rangées : flèches haut / bas dans les marges gauche et droite.
-    // side -1 : bouton de gauche (vers le haut) ; side 1 : bouton de droite (vers le bas).
-    for (let line = 0; line < L.rows; line++) {
-      if (!sc.lineHasPieces[line]) continue;
-      const cy = L.boardTop + (line + 0.5) * L.cell;
-      for (const side of [-1, 1]) {
+    // Un bouton entre chaque paire de lignes, à gauche et à droite.
+    // Pastille verticale : la longueur suit la séparation entre les lignes.
+    for (let k = 0; k < L.rowBtnY.length; k++) {
+      const can = !!(sc.canPos && sc.canPos[k]) ||
+        !!(k + 1 < L.rows && sc.canNeg && sc.canNeg[k + 1]);
+      for (const slot of [-1, 1]) {
         buttons.push({
-          axis: 'row', line, side,
-          cx: side === -1 ? L.leftButtonX : L.rightButtonX, cy,
-          dir: side,
-          canDir: side === -1 ? !!sc.canNeg[line] : !!sc.canPos[line],
-          rot: side === -1 ? 0 : Math.PI
+          axis: 'row', boundary: k, slot,
+          cx: slot === -1 ? L.leftButtonX : L.rightButtonX, cy: L.rowBtnY[k], can,
+          w: railThick, h: pillLong,
+          rotA: 0, rotB: Math.PI
         });
       }
     }
 
-    // Boutons des colonnes : flèches gauche / droite en haut et en bas.
-    for (let col = 0; col < L.cols; col++) {
-      if (!sc.colHasPieces || !sc.colHasPieces[col]) continue;
-      const cx = L.boardLeft + (col + 0.5) * L.cell;
-      for (const side of [-1, 1]) {
+    // Un bouton entre chaque paire de colonnes, en haut et en bas.
+    // Pastille horizontale : la longueur suit la séparation entre les colonnes.
+    for (let j = 0; j < L.colBtnX.length; j++) {
+      const can = !!(sc.canColPos && sc.canColPos[j]) ||
+        !!(j + 1 < L.cols && sc.canColNeg && sc.canColNeg[j + 1]);
+      for (const slot of [-1, 1]) {
         buttons.push({
-          axis: 'col', line: col, side, cx,
-          cy: side === -1 ? L.topButtonY : L.bottomButtonY,
-          dir: side,
-          canDir: side === -1 ? !!sc.canColNeg[col] : !!sc.canColPos[col],
-          rot: side === -1 ? -Math.PI / 2 : Math.PI / 2
+          axis: 'col', boundary: j, slot,
+          cx: L.colBtnX[j], cy: slot === -1 ? L.topButtonY : L.bottomButtonY, can,
+          w: pillLong, h: railThick,
+          rotA: -Math.PI / 2, rotB: Math.PI / 2
         });
       }
     }
+
+    const hoverAxis = sc.hover ? (sc.hover.axis || 'row') : '';
+    const hoverB = sc.hover ? boundaryIndex(sc.hover.line, sc.hover.dir) : -1;
+    const hoverSlot = sc.hover ? sc.hover.slot : undefined;
+    const hintAxis = sc.hint ? (sc.hint.axis || 'row') : '';
+    const hintB = sc.hint ? boundaryIndex(sc.hint.line, sc.hint.dir) : -1;
+    const shakeAxis = sc.shake ? (sc.shake.axis || 'row') : '';
+    const shakeB = sc.shake ? boundaryIndex(sc.shake.line, sc.shake.dir) : -1;
+    const shakeSlot = sc.shake ? sc.shake.slot : undefined;
+    const hintPulse = 0.5 + 0.5 * Math.sin(now / 190);
 
     for (const b of buttons) {
-        const line = b.line;
-        const side = b.side;
-        const axis = b.axis;
-        let cx = b.cx;
-        let cy = b.cy;
-        const enabled = sc.interactive && b.canDir;
-        const hovered = !!(sc.interactive && sc.hover && (sc.hover.axis || 'row') === axis && sc.hover.line === line && sc.hover.side === side);
-        const isHint = !!(sc.interactive && sc.hint && (sc.hint.axis || 'row') === axis && sc.hint.line === line && sc.hint.dir === b.dir);
-        const shaking = !!(sc.shake && (sc.shake.axis || 'row') === axis && sc.shake.line === line && sc.shake.side === side);
+      let cx = b.cx;
+      let cy = b.cy;
+      const enabled = !!(sc.interactive && b.can);
+      const hovered = !!(sc.interactive && sc.hover && b.axis === hoverAxis && b.boundary === hoverB &&
+        (hoverSlot === undefined || b.slot === hoverSlot));
+      const isHint = !!(sc.interactive && sc.hint && b.axis === hintAxis && b.boundary === hintB);
+      const shaking = !!(sc.shake && b.axis === shakeAxis && b.boundary === shakeB &&
+        (shakeSlot === undefined || b.slot === shakeSlot));
 
-        if (shaking) {
-          const t = (now - sc.shake.start) / 1000;
-          if (t >= 0 && t < 0.34) {
-            const d = Math.sin(t * 72) * 5.5 * (1 - t / 0.34);
-            if (axis === 'col') cy += d;
-            else cx += d;
-          }
+      if (shaking) {
+        const t = (now - sc.shake.start) / 1000;
+        if (t >= 0 && t < 0.34) {
+          const d = Math.sin(t * 72) * 5.5 * (1 - t / 0.34);
+          if (b.axis === 'col') cy += d;
+          else cx += d;
         }
+      }
 
-        const hintPulse = 0.5 + 0.5 * Math.sin(now / 190);
-        const h = btnHalf;
+      const hw = b.w * 0.5;
+      const hh = b.h * 0.5;
+      const radius = Math.min(b.w, b.h) * 0.5;
+      const x = cx - hw;
+      const y = cy - hh;
 
-        // Halo.
-        if (isHint) {
-          const glow = h * (1.7 + 0.18 * hintPulse);
-          this.shape(SHAPE.CIRCLE, cx, cy, glow, {
-            mode: 1, colA: COLORS.amber, alpha: 0.34 + 0.2 * hintPulse, softPx: glow * 0.75
+      // Halo.
+      if (isHint) {
+        this.roundRect(x - 4, y - 4, b.w + 8, b.h + 8, radius + 4, {
+          mode: 1, colA: COLORS.amber, alpha: 0.24 + 0.12 * hintPulse, softPx: 7
+        });
+      } else if (enabled && hovered) {
+        this.roundRect(x - 3, y - 3, b.w + 6, b.h + 6, radius + 3, {
+          mode: 1, colA: COLORS.cyan, alpha: 0.16, softPx: 5
+        });
+      }
+
+      // Ombre portée.
+      this.roundRect(x, y + 1.5, b.w, b.h, radius, {
+        mode: 1, colA: COLORS.black, alpha: enabled ? 0.28 : 0.13, softPx: 5
+      });
+
+      // Fond en dégradé, comme une petite gemme.
+      let faceA = COLORS.buttonFaceA;
+      let faceB = COLORS.buttonFaceB;
+      let bgA = enabled ? 0.84 : (sc.interactive ? 0.32 : 0.18);
+      if (isHint) {
+        faceA = COLORS.buttonFaceHintA;
+        faceB = COLORS.buttonFaceHintB;
+        bgA = 0.96;
+      } else if (enabled && hovered) {
+        faceA = COLORS.buttonFaceHoverA;
+        faceB = COLORS.buttonFaceHoverB;
+        bgA = 0.94;
+      } else if (shaking) {
+        faceA = COLORS.buttonFaceBlockedA;
+        faceB = COLORS.buttonFaceBlockedB;
+        bgA = 0.86;
+      }
+      this.roundRect(x, y, b.w, b.h, radius, {
+        mode: 0, colA: faceA, colB: faceB, alpha: bgA, glint: enabled ? 0.3 : 0.12
+      });
+
+      // Contour.
+      let ringCol = COLORS.buttonRing;
+      let ringA = enabled ? 0.32 : 0.13;
+      if (isHint) {
+        ringCol = COLORS.buttonRingHint;
+        ringA = 0.95;
+      } else if (shaking) {
+        ringCol = COLORS.buttonRingBlocked;
+        ringA = 0.82;
+      } else if (enabled && hovered) {
+        ringCol = COLORS.buttonRingHover;
+        ringA = 0.8;
+      } else if (!sc.interactive) {
+        ringA = 0.06;
+      }
+      this.roundRect(x, y, b.w, b.h, radius, {
+        mode: 2, colA: ringCol, alpha: ringA, strokePx: (enabled && hovered) || isHint ? 1.5 : 1
+      });
+
+      // Double flèche : les deux sens d'échange.
+      let arrowCol = COLORS.arrow;
+      let arrowA = enabled ? 0.78 : (sc.interactive ? 0.2 : 0.1);
+      if (isHint) {
+        arrowCol = COLORS.arrowHint;
+        arrowA = 1;
+      } else if (enabled && hovered) {
+        arrowCol = COLORS.white;
+        arrowA = 1;
+      } else if (shaking) {
+        arrowCol = COLORS.buttonRingBlocked;
+        arrowA = 0.85;
+      }
+      const arrowHalf = Math.max(2.5, L.cell * 0.08);
+      const off = L.cell * 0.115;
+      const positions = b.axis === 'row'
+        ? [[cx, cy - off, b.rotA], [cx, cy + off, b.rotB]]
+        : [[cx - off, cy, b.rotA], [cx + off, cy, b.rotB]];
+      for (const pos of positions) {
+        // Halo léger derrière chaque flèche.
+        if (enabled) {
+          this.shape(SHAPE.TRIANGLE, pos[0], pos[1], arrowHalf * 1.75, {
+            mode: 1, colA: arrowCol, alpha: arrowA * 0.12, softPx: arrowHalf * 0.9, rot: pos[2]
           });
-        } else if (enabled && hovered) {
-          this.shape(SHAPE.CIRCLE, cx, cy, h * 1.75, {
-            mode: 1, colA: COLORS.cyan, alpha: 0.28, softPx: h * 0.9
-          });
         }
-
-        // Fond.
-        let bgCol = COLORS.buttonBg;
-        let bgA = enabled ? 0.92 : (sc.interactive ? 0.45 : 0.28);
-        if (isHint) {
-          bgCol = COLORS.buttonBgHint;
-          bgA = 0.98;
-        } else if (enabled && hovered) {
-          bgCol = COLORS.buttonBgHover;
-          bgA = 0.98;
-        } else if (shaking) {
-          bgCol = COLORS.buttonBgBlocked;
-          bgA = 0.8;
-        } else if (!enabled) {
-          bgA = sc.interactive ? 0.22 : 0.1;
-        }
-        this.roundRect(cx - h, cy - h, 2 * h, 2 * h, h * 0.44, {
-          mode: 1, colA: bgCol, alpha: bgA, softPx: 0.7
+        this.shape(SHAPE.TRIANGLE, pos[0], pos[1], arrowHalf, {
+          mode: 1, colA: arrowCol, alpha: arrowA, rot: pos[2]
         });
-
-        // Contour.
-        let ringCol = COLORS.buttonRing;
-        let ringA = enabled ? 0.38 : 0.14;
-        if (isHint) {
-          ringCol = COLORS.buttonRingHint;
-          ringA = 0.95;
-        } else if (shaking) {
-          ringCol = COLORS.buttonRingBlocked;
-          ringA = 0.8;
-        } else if (enabled && hovered) {
-          ringCol = COLORS.buttonRingHover;
-          ringA = 0.92;
-        } else if (!sc.interactive) {
-          ringA = 0.06;
-        }
-        this.roundRect(cx - h, cy - h, 2 * h, 2 * h, h * 0.44, {
-          mode: 2, colA: ringCol, alpha: ringA, strokePx: (enabled && hovered) || isHint ? 1.9 : 1.3
-        });
-
-        // Flèche : la pointe montre le sens du déplacement.
-        const arrowHalf = h * 0.6;
-        const rot = b.rot;
-        let arrowCol = COLORS.arrow;
-        let arrowA = enabled ? 0.9 : (sc.interactive ? 0.24 : 0.12);
-        if (isHint) {
-          arrowCol = COLORS.arrowHint;
-          arrowA = 1;
-        } else if (enabled && hovered) {
-          arrowCol = COLORS.white;
-          arrowA = 1;
-        } else if (shaking) {
-          arrowCol = COLORS.buttonRingBlocked;
-          arrowA = 0.85;
-        }
-        this.shape(SHAPE.TRIANGLE, cx, cy, arrowHalf, {
-          mode: 1, colA: arrowCol, alpha: arrowA, rot
-        });
+      }
     }
   };
 
