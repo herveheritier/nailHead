@@ -41,8 +41,14 @@
     fxLayer: document.getElementById('fxLayer'),
     toast: document.getElementById('toast'),
     scoreValue: document.getElementById('scoreValue'),
+    scoreValue2: document.getElementById('scoreValue2'),
+    scoreStat: document.getElementById('scoreStat'),
+    scoreStat2: document.getElementById('scoreStat2'),
     bestValue: document.getElementById('bestValue'),
     piecesValue: document.getElementById('piecesValue'),
+    scoreLabel: document.getElementById('scoreLabel'),
+    scoreLabel2: document.getElementById('scoreLabel2'),
+    finalScoreLabel: document.getElementById('finalScoreLabel'),
     hintBtn: document.getElementById('hintBtn'),
     rotateLeftBtn: document.getElementById('rotateLeftBtn'),
     rotateRightBtn: document.getElementById('rotateRightBtn'),
@@ -82,6 +88,12 @@
   let visual = new Map();
   let config = loadConfig();
   let best = loadBest();
+
+  let gameMode = 'solo';
+  let playerScores = [0, 0];
+  let activePlayer = 0;
+  let machinePending = false;
+  let machineTimer = null;
 
   let displayScore = 0;
   let recordAtStart = 0;
@@ -263,17 +275,46 @@
   /* Affichage des compteurs                                             */
   /* ------------------------------------------------------------------ */
 
+  function modeLabel() {
+    if (gameMode === 'versus') return 'Contre un adversaire';
+    if (gameMode === 'machine') return 'Contre la machine';
+    return 'Solitaire';
+  }
+
+  function updateScoreLabel() {
+    if (!els.scoreLabel) return;
+    const solo = gameMode === 'solo';
+    const names = gameMode === 'versus' ? ['Joueur 1', 'Joueur 2'] : ['Vous', 'Machine'];
+    els.scoreLabel.textContent = solo ? 'Score' : names[0];
+    if (els.scoreLabel2) els.scoreLabel2.textContent = names[1];
+    if (els.scoreStat2) els.scoreStat2.classList.toggle('hidden', solo);
+    if (els.scoreStat) {
+      els.scoreStat.classList.toggle('is-turn', !solo && activePlayer === 0);
+      els.scoreStat.classList.toggle('is-dim', !solo && activePlayer !== 0);
+    }
+    if (els.scoreStat2) {
+      els.scoreStat2.classList.toggle('is-turn', !solo && activePlayer === 1);
+      els.scoreStat2.classList.toggle('is-dim', !solo && activePlayer !== 1);
+    }
+  }
+
   function updateScoreUI(withBump) {
     if (!state) return;
-    if (displayScore > best) {
-      best = displayScore;
-      saveBest(best);
-      els.bestValue.textContent = formatNumber(best);
-      bump(els.bestValue);
+    if (gameMode === 'solo') {
+      if (displayScore > best) {
+        best = displayScore;
+        saveBest(best);
+        els.bestValue.textContent = formatNumber(best);
+        bump(els.bestValue);
+      }
+      if (displayScore > recordAtStart) newRecordThisGame = true;
+      els.scoreValue.textContent = formatNumber(displayScore);
+      if (withBump) bump(els.scoreValue);
+    } else {
+      els.scoreValue.textContent = formatNumber(playerScores[0] || 0);
+      if (els.scoreValue2) els.scoreValue2.textContent = formatNumber(playerScores[1] || 0);
+      if (withBump) bump(activePlayer === 0 ? els.scoreValue : els.scoreValue2);
     }
-    if (displayScore > recordAtStart) newRecordThisGame = true;
-    els.scoreValue.textContent = formatNumber(displayScore);
-    if (withBump) bump(els.scoreValue);
   }
 
   function updatePiecesCount() {
@@ -308,7 +349,8 @@
       '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong><br>' +
       '<strong>' + c.typeCount + ' types</strong> de pièces<br>' +
       '<strong>' + formatNumber(state.startPieces) + '</strong> pièces au départ<br>' +
-      '<strong>Lignes et colonnes échangées</strong>';
+      '<strong>Lignes et colonnes échangées</strong><br>' +
+      '<strong>' + modeLabel() + '</strong>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -316,7 +358,7 @@
   /* ------------------------------------------------------------------ */
 
   function isInteractive() {
-    return !!renderer && !!state && !animating && !analyzing && !gameOver && !modalId;
+    return !!renderer && !!state && !animating && !analyzing && !machinePending && !gameOver && !modalId;
   }
 
   function updateCursor() {
@@ -394,7 +436,7 @@
     analyzing = false;
   }
 
-  function analyzeState(wantHintNow) {
+  function analyzeState(wantHintNow, afterMove) {
     if (!state || !renderer) return;
     cancelAnalysis();
     const token = ++analysisToken;
@@ -429,11 +471,22 @@
 
       if (search.status === 'solved') {
         currentHint = search.firstMove || null;
+        if (afterMove && gameMode !== 'solo' && !gameOver) {
+          activePlayer = 1 - activePlayer;
+          updateScoreLabel();
+        }
+        if (afterMove && gameMode === 'machine' && activePlayer === 1 && !gameOver) {
+          currentHint = null;
+          updateScoreUI(false);
+          scheduleMachineMove();
+          return;
+        }
         refreshControls();
+        updateScoreUI(false);
         if (wantHint && currentHint) {
           showHint(currentHint);
         } else if (!gameOver) {
-          setStatus('À vous de jouer.', 'idle');
+          setTurnStatus();
         }
       } else if (search.status === 'dead') {
         currentHint = null;
@@ -441,7 +494,7 @@
       } else {
         // Ne devrait pas arriver : on rend la main sans conclure.
         refreshControls();
-        setStatus('À vous de jouer.', 'idle');
+        if (!gameOver) setTurnStatus();
       }
     }
 
@@ -489,6 +542,7 @@
       window.clearTimeout(analysisTimer);
       analysisTimer = null;
     }
+    clearMachine();
     analyzing = false;
     gameOver = true;
     state.gameOver = true;
@@ -504,16 +558,31 @@
 
     const pieces = E.countPieces(state);
     const victory = outcome === 'victory' || (outcome !== 'defeat' && pieces === 0);
-    els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Défaite';
-    els.gameOverTitle.textContent = victory ? 'Plus une seule pièce !' : 'Plus aucun alignement possible';
-    els.gameOverText.textContent = victory
-      ? 'Vous avez éliminé toutes les pièces. Le bonus de 500 points est inclus dans votre score.'
-      : 'Plus aucun alignement n’est possible sans réussir à vider le plateau.';
-    els.finalScore.textContent = formatNumber(state.score);
+    if (gameMode === 'solo') {
+      els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Défaite';
+      els.gameOverTitle.textContent = victory ? 'Plus une seule pièce !' : 'Plus aucun alignement possible';
+      els.gameOverText.textContent = victory
+        ? 'Vous avez éliminé toutes les pièces. Le bonus de 500 points est inclus dans votre score.'
+        : 'Plus aucun alignement n’est possible sans réussir à vider le plateau.';
+      els.finalScoreLabel.textContent = 'Score final';
+      els.finalScore.textContent = formatNumber(state.score);
+    } else {
+      const names = gameMode === 'machine' ? ['Vous', 'La machine'] : ['Joueur 1', 'Joueur 2'];
+      const p0 = playerScores[0] || 0;
+      const p1 = playerScores[1] || 0;
+      const winner = p0 === p1 ? null : (p0 > p1 ? 0 : 1);
+      els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Partie terminée';
+      els.gameOverTitle.textContent = winner === null ? 'Égalité !' : (names[winner] + ' gagne !');
+      els.gameOverText.textContent = victory
+        ? 'Toutes les pièces ont été éliminées. Le bonus de 500 points est inclus dans le score.'
+        : 'Plus aucun alignement n’est possible.';
+      els.finalScoreLabel.textContent = names[0] + ' — ' + names[1];
+      els.finalScore.textContent = formatNumber(p0) + ' – ' + formatNumber(p1);
+    }
     els.finalMoves.textContent = formatNumber(state.moves);
     els.finalBestGroup.textContent = String(bestGroup);
     els.finalChain.textContent = '×' + maxChain;
-    els.finalRecord.classList.toggle('hidden', !(newRecordThisGame && state.score > 0));
+    els.finalRecord.classList.toggle('hidden', !(gameMode === 'solo' && newRecordThisGame && state.score > 0));
 
     els.gameOver.classList.remove('hidden');
     els.gameOver.classList.toggle('is-victory', victory);
@@ -693,6 +762,7 @@
 
       renderer.spawnBurst(cells);
       displayScore += ev.points;
+      if (gameMode !== 'solo') playerScores[activePlayer] += ev.points;
       updateScoreUI(true);
 
       const sub = ev.chain > 1
@@ -760,6 +830,7 @@
       bonus = 500;
       state.score += bonus;
       displayScore += bonus;
+      if (gameMode !== 'solo') playerScores[activePlayer] += bonus;
       updateScoreUI(true);
       const L = renderer.layout;
       if (L) {
@@ -787,7 +858,65 @@
     updateLastMove();
     updateMaxChain();
     refreshControls();
-    analyzeState(false);
+    analyzeState(false, true);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Modes de jeu : tours et machine                                     */
+  /* ------------------------------------------------------------------ */
+
+  function setTurnStatus() {
+    if (gameOver) return;
+    if (gameMode === 'solo') {
+      setStatus('À vous de jouer.', 'idle');
+    } else if (gameMode === 'versus') {
+      setStatus(activePlayer === 0 ? 'Au tour du joueur 1.' : 'Au tour du joueur 2.', 'idle');
+    } else if (activePlayer === 1) {
+      setStatus('La machine réfléchit…', 'analyzing');
+    } else {
+      setStatus('À vous de jouer.', 'idle');
+    }
+  }
+
+  function clearMachine() {
+    if (machineTimer !== null) {
+      window.clearTimeout(machineTimer);
+      machineTimer = null;
+    }
+    machinePending = false;
+  }
+
+  function scheduleMachineMove() {
+    if (gameMode !== 'machine' || activePlayer !== 1 || gameOver) return;
+    clearMachine();
+    machinePending = true;
+    refreshControls();
+    setTurnStatus();
+    const myEpoch = epoch;
+    let delay = reducedMotion ? 450 : 750;
+
+    function tick() {
+      machineTimer = null;
+      if (myEpoch !== epoch || gameOver || gameMode !== 'machine' || activePlayer !== 1) {
+        machinePending = false;
+        return;
+      }
+      if (modalId) {
+        delay = 350;
+        machineTimer = window.setTimeout(tick, delay);
+        return;
+      }
+      machinePending = false;
+      const move = E.chooseMove(state);
+      if (!move) {
+        refreshControls();
+        setTurnStatus();
+        return;
+      }
+      performPush(move.row, move.dir, move.axis);
+    }
+
+    machineTimer = window.setTimeout(tick, delay);
   }
 
   /* ------------------------------------------------------------------ */
@@ -822,7 +951,7 @@
       els.hintBtn.classList.remove('has-hint');
       animating = false;
       refreshControls();
-      setStatus('À vous de jouer.', 'idle');
+      setTurnStatus();
       analyzeState(false);
     });
   }
@@ -831,17 +960,21 @@
   /* Nouvelle partie                                                     */
   /* ------------------------------------------------------------------ */
 
-  function startNewGame(nextConfig) {
+  function startNewGame(nextConfig, mode) {
     if (!renderer) return;
 
     cancelAnalysis();
     epoch += 1;
+    clearMachine();
+    if (mode === 'solo' || mode === 'versus' || mode === 'machine') gameMode = mode;
 
     animating = false;
     analyzing = false;
     gameOver = false;
     hover = null;
     currentHint = null;
+    playerScores = [0, 0];
+    activePlayer = 0;
 
     const normalized = E.normalizeConfig(nextConfig || config);
     state = E.newGame(normalized);
@@ -879,13 +1012,14 @@
 
     updateConfigSummary();
     updateLegend();
+    updateScoreLabel();
     updateScoreUI(false);
     updatePiecesCount();
     updateLastMove();
     updateMaxChain();
 
     refreshControls();
-    analyzeState(false);
+    analyzeState(false, false);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1180,8 +1314,16 @@
     els.rotateLeftBtn.addEventListener('click', function () { rotateBoard(-1); });
     els.rotateRightBtn.addEventListener('click', function () { rotateBoard(1); });
     els.newBtn.addEventListener('click', function () {
-      if (renderer) startNewGame(config);
+      if (renderer) openModal('modeModal');
     });
+    const modeChoices = document.querySelectorAll('.mode-choice[data-mode]');
+    for (const btn of modeChoices) {
+      btn.addEventListener('click', function () {
+        const mode = btn.dataset.mode;
+        closeModal('modeModal');
+        startNewGame(config, mode);
+      });
+    }
     els.overlayReplay.addEventListener('click', function () {
       if (renderer) startNewGame(config);
     });

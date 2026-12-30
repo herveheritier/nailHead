@@ -35,9 +35,13 @@
       </a>
 
       <div class="scoreboard" aria-label="Scores de la partie">
-        <div class="stat">
-          <span class="stat-label">Score</span>
+        <div class="stat stat-score" id="scoreStat">
+          <span class="stat-label" id="scoreLabel">Score</span>
           <strong id="scoreValue">0</strong>
+        </div>
+        <div class="stat stat-score hidden" id="scoreStat2">
+          <span class="stat-label" id="scoreLabel2">Joueur 2</span>
+          <strong id="scoreValue2">0</strong>
         </div>
         <div class="stat">
           <span class="stat-label">Record</span>
@@ -77,7 +81,7 @@
               <p id="gameOverText">Aucune suite de poussées ne peut encore réunir 4 pièces identiques.</p>
 
               <div class="overlay-score">
-                <span>Score final</span>
+                <span id="finalScoreLabel">Score final</span>
                 <strong id="finalScore">0</strong>
                 <span class="record-chip hidden" id="finalRecord">Nouveau record</span>
               </div>
@@ -142,7 +146,7 @@
         </div>
         <button type="button" class="icon-btn" data-close="rulesModal" aria-label="Fermer les règles">×</button>
       </div>
-      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces.</p>
+      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces. Le bouton + en haut à droite ouvre le choix du mode : solitaire, contre un adversaire ou contre la machine.</p>
 
       <section class="help-section">
         <h3>Comment jouer</h3>
@@ -237,6 +241,34 @@
 
       <div class="modal-actions">
         <button type="button" class="btn btn-primary" data-close="rulesModal">Compris, jouer</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Choix du mode de partie -->
+  <div class="modal-backdrop hidden" id="modeModal" aria-hidden="true">
+    <section class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="modeTitle" tabindex="-1">
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">Nouvelle partie</span>
+          <h2 id="modeTitle">Choisissez un mode</h2>
+        </div>
+        <button type="button" class="icon-btn" data-close="modeModal" aria-label="Fermer le choix du mode">×</button>
+      </div>
+      <p class="modal-lead">Choisissez comment jouer sur ce plateau.</p>
+      <div class="mode-list">
+        <button type="button" class="mode-choice" data-mode="solo">
+          <strong>Solitaire</strong>
+          <span>Vous jouez seul et cumulez les points.</span>
+        </button>
+        <button type="button" class="mode-choice" data-mode="versus">
+          <strong>Contre un adversaire</strong>
+          <span>Deux joueurs jouent chacun leur tour sur le même plateau.</span>
+        </button>
+        <button type="button" class="mode-choice" data-mode="machine">
+          <strong>Contre la machine</strong>
+          <span>Vous jouez, puis la machine joue son coup.</span>
+        </button>
       </div>
     </section>
   </div>

@@ -1119,6 +1119,44 @@
     return countPieces(state) === 0 ? 'victory' : 'defeat';
   }
 
+  /**
+   * Choisit un coup pour la machine : le coup légal qui rapporte le plus
+   * de points immédiats. À égalité, le choix est aléatoire.
+   */
+  function chooseMove(state) {
+    if (!state || state.gameOver) return null;
+    const moves = [];
+    for (let r = 0; r < state.rows; r++) {
+      for (const d of [-1, 1]) {
+        if (canPush(state, r, d, 'row')) moves.push({ axis: 'row', row: r, dir: d });
+      }
+    }
+    for (let c = 0; c < state.cols; c++) {
+      for (const d of [-1, 1]) {
+        if (canPush(state, c, d, 'col')) moves.push({ axis: 'col', row: c, dir: d });
+      }
+    }
+    if (moves.length === 0) return null;
+    for (let i = moves.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = moves[i];
+      moves[i] = moves[j];
+      moves[j] = tmp;
+    }
+    let best = moves[0];
+    let bestScore = -1;
+    for (const mv of moves) {
+      const sim = cloneForSim(state);
+      const res = push(sim, mv.row, mv.dir, mv.axis);
+      if (!res.ok) continue;
+      if (res.turnPoints > bestScore) {
+        bestScore = res.turnPoints;
+        best = mv;
+      }
+    }
+    return best;
+  }
+
   function cloneForSim(state) {
     return {
       config: state.config,
@@ -1161,6 +1199,7 @@
     advanceSearch,
     findSolution,
     newGame,
-    deadAction
+    deadAction,
+    chooseMove
   };
 });
