@@ -34,7 +34,9 @@
         </span>
       </a>
 
-      <div class="scoreboard" aria-label="Scores de la partie">
+      <div class="score-wrap">
+        <span class="mode-badge" id="modeBadge" aria-live="polite"></span>
+        <div class="scoreboard" aria-label="Scores de la partie">
         <div class="stat stat-score" id="scoreStat">
           <span class="stat-label" id="scoreLabel">Score</span>
           <strong id="scoreValue">0</strong>
@@ -47,9 +49,10 @@
           <span class="stat-label">Record</span>
           <strong id="bestValue">0</strong>
         </div>
-        <div class="stat">
-          <span class="stat-label">Pièces</span>
-          <strong id="piecesValue">0</strong>
+          <div class="stat">
+            <span class="stat-label">Pièces</span>
+            <strong id="piecesValue">0</strong>
+          </div>
         </div>
       </div>
 
@@ -104,9 +107,6 @@
           <div class="status-pill" id="statusPill" aria-live="polite">
             <span class="status-dot" aria-hidden="true"></span>
             <span id="statusText">À vous de jouer</span>
-          </div>
-          <div class="board-meta">
-            <div class="config-summary" id="configSummary"></div>
           </div>
         </div>
       </section>

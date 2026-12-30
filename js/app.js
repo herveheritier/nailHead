@@ -57,7 +57,7 @@
     newBtn: document.getElementById('newBtn'),
     brandLink: document.getElementById('brandLink'),
     legend: document.getElementById('legend'),
-    configSummary: document.getElementById('configSummary'),
+    modeBadge: document.getElementById('modeBadge'),
     statusPill: document.getElementById('statusPill'),
     statusText: document.getElementById('statusText'),
     gameOver: document.getElementById('gameOver'),
@@ -334,8 +334,23 @@
   }
 
   function updateConfigSummary() {
-    if (!state) return;
-    els.configSummary.innerHTML = '<strong>' + modeLabel() + '</strong>';
+    if (!state || !els.modeBadge) return;
+    const badge = els.modeBadge;
+    badge.dataset.mode = gameMode;
+    const name = gameMode === 'versus'
+      ? 'Humain vs Humain'
+      : (gameMode === 'machine' ? 'Contre la machine' : 'En solitaire');
+    badge.innerHTML = '';
+    const label = document.createElement('span');
+    label.className = 'mode-name';
+    label.textContent = name;
+    badge.appendChild(label);
+    if (gameMode === 'machine') {
+      const level = document.createElement('span');
+      level.className = 'mode-level';
+      level.textContent = machineLevelLabel();
+      badge.appendChild(level);
+    }
   }
 
   /* ------------------------------------------------------------------ */
