@@ -2,6 +2,8 @@
 
 Jeu de réflexion sur plateau, rendu en **WebGL 1.0** avec du JavaScript natif. Le projet n'utilise aucune bibliothèque, aucun cadre et aucune ressource externe : ni image, ni police, ni CDN.
 
+Jouer en ligne : <https://herveheritier.github.io/nailHead/>
+
 ## Lancer le jeu
 
 Le plus simple : ouvrir `index.html` dans un navigateur récent.
