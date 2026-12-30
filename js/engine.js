@@ -5,11 +5,9 @@
  * Une pièce est un objet { id, type }. Une case vide vaut null.
  *
  * Règles :
- *  - une poussée fait glisser toute la ligne d'une case vers le côté opposé ;
- *  - la pièce qui arrive au bord sort de la grille : elle est replacée dans
- *    une case libre de la rangée du haut, choisie au hasard (tirage
- *    reproductible à partir de la graine de la partie pour que le solveur
- *    suive exactement la même partie) ;
+ *  - toutes les cases sont remplies au départ ;
+ *  - une action échange tout le contenu de deux rangées voisines (haut / bas)
+ *    ou de deux colonnes voisines (gauche / droite) ;
  *  - la gravité fait descendre d'une case, à chaque passe, toute pièce
  *    qui n'a pas de pièce juste en dessous ; le sol arrête la chute ;
  *  - dès que la grille est stable, tout groupe de 4 pièces identiques ou
@@ -48,7 +46,7 @@
     cols: 8,
     rows: 8,
     typeCount: 8,
-    mode: 'row'
+    mode: 'mix'
   });
 
   /* ------------------------------------------------------------------ */
@@ -68,8 +66,7 @@
     const cols = clampInt(src.cols, LIMITS.cols.min, LIMITS.cols.max, d.cols);
     const rows = clampInt(src.rows, LIMITS.rows.min, LIMITS.rows.max, d.rows);
     const typeCount = clampInt(src.typeCount, LIMITS.types.min, LIMITS.types.max, d.typeCount);
-    const mode = src.mode === 'swap' ? 'swap' : (src.mode === 'mix' ? 'mix' : 'row');
-    return { cols, rows, typeCount, mode };
+    return { cols, rows, typeCount, mode: 'mix' };
   }
 
   function makeRng(seed) {
@@ -307,156 +304,6 @@
     }
   }
 
-  /**
-   * Tire une case de replacement à partir de l'état courant. Le calcul est
-   * déterministe (même plateau, même graine, même poussée donnent la même
-   * case) afin que le solveur simule exactement le moteur. La graine est
-   * tirée au hasard au début de chaque partie.
-   */
-  function hashPlacement(bytes, seed, row, dir) {
-    let h = (0x811c9dc5 ^ ((seed || 0) >>> 0)) >>> 0;
-    h = Math.imul(h ^ (row + 1), 0x01000193) >>> 0;
-    h = Math.imul(h ^ ((dir + 2) & 7), 0x01000193) >>> 0;
-    for (let i = 0; i < bytes.length; i++) {
-      h ^= bytes[i];
-      h = Math.imul(h, 0x01000193) >>> 0;
-    }
-    h ^= h >>> 16;
-    h = Math.imul(h, 0x85ebca6b) >>> 0;
-    h ^= h >>> 13;
-    h = Math.imul(h, 0xc2b2ae35) >>> 0;
-    h ^= h >>> 16;
-    return h >>> 0;
-  }
-
-  /** Choisit la colonne libre de la rangée du haut, ou -1 si elle est pleine. */
-  function chooseWrapColumn(topLine, emptyValue, hash) {
-    const free = [];
-    for (let c = 0; c < topLine.length; c++) {
-      if (topLine[c] === emptyValue) free.push(c);
-    }
-    if (free.length === 0) return -1;
-    return free[hash % free.length];
-  }
-
-  /**
-   * Poussée de toute la ligne : chaque pièce glisse d'une case dans la
-   * direction demandée. La pièce de tête au bord sort si `allowExit` est
-   * vrai ; sinon la ligne ne bouge pas.
-   * Retourne { line, moves, exitPiece, freedC } sans modifier la ligne d'origine.
-   */
-  function scanRowWhole(line, emptyValue, dir, allowExit) {
-    const cols = line.length;
-    const out = line.slice();
-    const moves = [];
-    let exitPiece = null;
-    let freedC = -1;
-
-    if (dir === -1) {
-      const head = out[0];
-      if (head !== emptyValue) {
-        if (!allowExit) return { line: out, moves, exitPiece, freedC };
-        exitPiece = head;
-        freedC = cols - 1;
-        moves.push({ piece: head, fromC: 0, toC: -1, exit: true });
-      }
-      for (let c = 1; c < cols; c++) out[c - 1] = out[c];
-      out[cols - 1] = emptyValue;
-      for (let c = 1; c < cols; c++) {
-        const p = line[c];
-        if (p !== emptyValue) moves.push({ piece: p, fromC: c, toC: c - 1, exit: false });
-      }
-    } else {
-      const head = out[cols - 1];
-      if (head !== emptyValue) {
-        if (!allowExit) return { line: out, moves, exitPiece, freedC };
-        exitPiece = head;
-        freedC = 0;
-        moves.push({ piece: head, fromC: cols - 1, toC: cols, exit: true });
-      }
-      for (let c = cols - 1; c >= 1; c--) out[c] = line[c - 1];
-      out[0] = emptyValue;
-      for (let c = 0; c < cols - 1; c++) {
-        const p = line[c];
-        if (p !== emptyValue) moves.push({ piece: p, fromC: c, toC: c + 1, exit: false });
-      }
-    }
-    return { line: out, moves, exitPiece, freedC };
-  }
-
-  /**
-   * Prépare une poussée sans modifier l'état. Toute la ligne glisse d'une
-   * case. La pièce de tête qui sort est replacée dans une case libre de la
-   * rangée du haut ; si la rangée du haut est pleine, elle reprend la case
-   * libérée par le glissement, au bout de sa propre ligne : la ligne tourne
-   * d'une case. Retourne null si aucun mouvement n'est possible.
-   */
-  function planRowPush(state, row, dir) {
-    const { grid, cols } = state;
-    const line = grid[row];
-    const hash = hashPlacement(gridToBytes(state), state.seed, row, dir);
-    const scan = scanRowWhole(line, null, dir, true);
-    let wrap = null;
-
-    if (scan.exitPiece !== null) {
-      const wrapPiece = scan.exitPiece;
-      const topLine = row === 0 ? scan.line : grid[0];
-      const targetC = chooseWrapColumn(topLine, null, hash);
-      const fromC = dir === -1 ? -1 : cols;
-      if (targetC >= 0) {
-        if (row === 0) scan.line[targetC] = wrapPiece;
-        wrap = {
-          piece: wrapPiece,
-          id: wrapPiece.id,
-          type: wrapPiece.type,
-          fromC: fromC,
-          toR: 0,
-          toC: targetC
-        };
-      } else {
-        // Rangée du haut pleine : la pièce reprend la case libérée dans sa
-        // propre ligne.
-        scan.line[scan.freedC] = wrapPiece;
-        wrap = {
-          piece: wrapPiece,
-          id: wrapPiece.id,
-          type: wrapPiece.type,
-          fromC: fromC,
-          toR: row,
-          toC: scan.freedC
-        };
-      }
-    }
-
-    if (scan.moves.length === 0) return null;
-    return { line: scan.line, moves: scan.moves, wrap };
-  }
-
-  function formatMove(move, line) {
-    return { id: move.piece.id, type: move.piece.type, from: move.fromC, to: move.toC, exit: !!move.exit };
-  }
-
-  function applyRowPlan(state, row, plan) {
-    state.grid[row] = plan.line;
-    if (plan.wrap && row !== 0 && plan.wrap.toR === 0) {
-      state.grid[0][plan.wrap.toC] = plan.wrap.piece;
-    }
-  }
-
-  /**
-   * Mode de poussée :
-   *  - 'row'  : chaque rangée glisse d'une case vers la gauche ou la droite ;
-   *  - 'swap' : chaque rangée échange son contenu avec la rangée voisine,
-   *             au-dessus (dir = -1) ou en dessous (dir = +1) ;
-   *  - 'mix'  : chaque rangée échange avec la rangée voisine et chaque
-   *             colonne échange avec la colonne voisine. L'axe est alors
-   *             précisé par `axis` ('row' ou 'col').
-   */
-  function axisMode(state) {
-    const m = state && state.config && state.config.mode;
-    return m === 'swap' || m === 'mix' ? m : 'row';
-  }
-
   /** Vrai si la rangée contient au moins une pièce. */
   function rowHasPieces(grid, row, cols) {
     for (let c = 0; c < cols; c++) if (grid[row][c] !== null) return true;
@@ -464,9 +311,9 @@
   }
 
   /**
-   * Mode échange : renvoie l'indice de la rangée voisine avec laquelle la
-   * rangée `row` peut échanger son contenu (row - 1 pour dir = -1, row + 1
-   * pour dir = +1), ou -1 si le mouvement est impossible (bord de la grille
+   * Renvoie l'indice de la rangée voisine avec laquelle la rangée `row`
+   * peut échanger son contenu (row - 1 pour dir = -1, row + 1 pour
+   * dir = +1), ou -1 si le mouvement est impossible (bord de la grille
    * ou rangée vide).
    */
   function swapNeighbor(state, row, dir) {
@@ -491,9 +338,9 @@
   }
 
   /**
-   * Mode mixte : renvoie l'indice de la colonne voisine avec laquelle la
-   * colonne `col` peut échanger son contenu (col - 1 pour dir = -1, col + 1
-   * pour dir = +1), ou -1 si le mouvement est impossible (bord de la grille
+   * Renvoie l'indice de la colonne voisine avec laquelle la colonne `col`
+   * peut échanger son contenu (col - 1 pour dir = -1, col + 1 pour
+   * dir = +1), ou -1 si le mouvement est impossible (bord de la grille
    * ou colonne vide).
    */
   function swapNeighborCol(state, col, dir) {
@@ -514,33 +361,15 @@
   }
 
   /**
-   * Pousse la ligne `row` dans la direction `dir` (-1 = gauche, +1 = droite).
-   * Toute la ligne glisse d'une case. La pièce de tête sort de la grille si
-   * elle est au bord, et rejoint une case libre du haut.
-   * Retourne la liste des déplacements (vide si la poussée est impossible).
-   */
-  function shiftRowInPlace(state, row, dir) {
-    const plan = planRowPush(state, row, dir);
-    if (!plan) return [];
-    applyRowPlan(state, row, plan);
-    return plan.moves.map((m) => formatMove(m, row));
-  }
-
-  /**
-   * Vrai si la ligne (ou la colonne) peut être déplacée dans cette direction :
-   *  - mode lignes : dir = -1 vers la gauche, +1 vers la droite ;
-   *  - mode échange : dir = -1 vers le haut (échange avec la rangée du
+   * Vrai si la ligne (ou la colonne) peut être échangée dans cette direction :
+   *  - `axis` = 'row' : dir = -1 vers le haut (échange avec la rangée du
    *    dessus), +1 vers le bas (échange avec la rangée du dessous) ;
-   *  - mode mixte : `axis` = 'row' pour une rangée (haut / bas) ou 'col'
-   *    pour une colonne (gauche / droite).
+   *  - `axis` = 'col' : dir = -1 vers la gauche, +1 vers la droite.
    */
   function canPush(state, line, dir, axis) {
     if (!state || (dir !== -1 && dir !== 1)) return false;
-    const mode = axisMode(state);
-    if (mode === 'mix' && axis === 'col') return swapNeighborCol(state, line, dir) !== -1;
-    if (mode === 'swap' || mode === 'mix') return swapNeighbor(state, line, dir) !== -1;
-    if (line < 0 || line >= state.rows) return false;
-    return planRowPush(state, line, dir) !== null;
+    if (axis === 'col') return swapNeighborCol(state, line, dir) !== -1;
+    return swapNeighbor(state, line, dir) !== -1;
   }
 
   function countPieces(state) {
@@ -648,44 +477,22 @@
    */
   function push(state, row, dir, axis) {
     if (!state || state.gameOver) return { ok: false, reason: 'over', events: [] };
-    const mode = axisMode(state);
-    const colAxis = mode === 'mix' && axis === 'col';
+    const colAxis = axis === 'col';
     if (row < 0 || row >= (colAxis ? state.cols : state.rows) || (dir !== -1 && dir !== 1)) {
       return { ok: false, reason: 'invalid', events: [] };
     }
 
     let events;
-    let wrapped = false;
-
     if (colAxis) {
       const other = swapNeighborCol(state, row, dir);
       if (other < 0) return { ok: false, reason: 'blocked', events: [] };
       swapCols(state, row, other);
-      events = [{ kind: 'swap', mode, axis: 'col', row, other, dir }];
-    } else if (mode === 'swap' || mode === 'mix') {
+      events = [{ kind: 'swap', axis: 'col', row, other, dir }];
+    } else {
       const other = swapNeighbor(state, row, dir);
       if (other < 0) return { ok: false, reason: 'blocked', events: [] };
       swapRows(state, row, other);
-      events = [{ kind: 'swap', mode, axis: 'row', row, other, dir }];
-    } else {
-      const plan = planRowPush(state, row, dir);
-      if (!plan) return { ok: false, reason: 'blocked', events: [] };
-      applyRowPlan(state, row, plan);
-      const moves = plan.moves.map((m) => formatMove(m, row));
-      events = [{ kind: 'shift', mode, line: row, dir, moves }];
-      if (plan.wrap) {
-        wrapped = true;
-        events.push({
-          kind: 'wrap',
-          mode,
-          line: row,
-          dir,
-          id: plan.wrap.id,
-          type: plan.wrap.type,
-          toR: plan.wrap.toR,
-          toC: plan.wrap.toC
-        });
-      }
+      events = [{ kind: 'swap', axis: 'row', row, other, dir }];
     }
     const stats = newStats();
     resolveBoard(state, stats, events);
@@ -693,12 +500,10 @@
 
     return {
       ok: true,
-      mode,
       axis: colAxis ? 'col' : 'row',
       line: row,
       row,
       dir,
-      wrapped,
       events,
       chain: stats.maxChain,
       lastChain: stats.chain,
@@ -765,12 +570,6 @@
     return false;
   }
 
-  /**
-   * Simule une poussée sur une grille compacte, avec la même règle de sortie
-   * et de replacement (tirage déterministe lié à la graine), puis stabilise
-   * par gravité. Retourne null si la poussée ne déplace rien, sinon
-   * { state, scored }.
-   */
   /** Applique la gravité (descente d'une case) jusqu'à stabilité sur une grille compacte. */
   function compactBytes(out, rows, cols) {
     let changed = true;
@@ -789,38 +588,8 @@
     }
   }
 
-  /** Poussée d'une rangée (mode lignes) sur une grille compacte. */
-  function pushBytesRow(bytes, rows, cols, row, dir, seed) {
-    const out = new Uint8Array(bytes);
-    const base = row * cols;
-    const oldLine = Array.prototype.slice.call(out.subarray(base, base + cols));
-    const hash = hashPlacement(bytes, seed, row, dir);
-    const scan = scanRowWhole(oldLine, EMPTY, dir, true);
-
-    if (scan.exitPiece !== null) {
-      let targetC;
-      if (row === 0) {
-        targetC = chooseWrapColumn(scan.line, EMPTY, hash);
-      } else {
-        const topLine = Array.prototype.slice.call(out.subarray(0, cols));
-        targetC = chooseWrapColumn(topLine, EMPTY, hash);
-      }
-      if (targetC >= 0) {
-        if (row === 0) scan.line[targetC] = scan.exitPiece;
-        else out[targetC] = scan.exitPiece;
-      } else {
-        // Rangée du haut pleine : la pièce reprend la case libérée dans sa ligne.
-        scan.line[scan.freedC] = scan.exitPiece;
-      }
-    }
-    if (scan.moves.length === 0) return null;
-    for (let c = 0; c < cols; c++) out[base + c] = scan.line[c];
-    compactBytes(out, rows, cols);
-    return { state: out, scored: hasGroupBytes(out, rows, cols) };
-  }
-
-  /** Échange de deux rangées voisines (mode échange) sur une grille compacte. */
-  function pushBytesSwap(bytes, rows, cols, row, dir, seed) {
+  /** Échange de deux rangées voisines sur une grille compacte. */
+  function pushBytesSwap(bytes, rows, cols, row, dir) {
     const other = row + dir;
     if (row < 0 || row >= rows || other < 0 || other >= rows) return null;
     let has = false;
@@ -843,7 +612,7 @@
     return { state: out, scored: hasGroupBytes(out, rows, cols) };
   }
 
-  /** Échange de deux colonnes voisines (mode mixte) sur une grille compacte. */
+  /** Échange de deux colonnes voisines sur une grille compacte. */
   function pushBytesSwapCol(bytes, rows, cols, col, dir) {
     const other = col + dir;
     if (col < 0 || col >= cols || other < 0 || other >= cols) return null;
@@ -868,37 +637,30 @@
   }
 
   function pushBytes(bytes, rows, cols, row, dir, seed, mode, axis) {
-    if (mode === 'mix' && axis === 'col') return pushBytesSwapCol(bytes, rows, cols, row, dir);
-    if (mode === 'swap' || mode === 'mix') return pushBytesSwap(bytes, rows, cols, row, dir, seed);
-    return pushBytesRow(bytes, rows, cols, row, dir, seed);
+    if (axis === 'col') return pushBytesSwapCol(bytes, rows, cols, row, dir);
+    return pushBytesSwap(bytes, rows, cols, row, dir);
   }
 
   /**
    * Ordre des coups explorés : bas du plateau d'abord, puis vers le haut.
-   * En mode mixte, les échanges de colonnes sont ajoutés après ceux des rangées.
+   * Les échanges de colonnes sont ajoutés après ceux des rangées.
    */
-  function moveOrder(mode, rows, cols) {
+  function moveOrder(rows, cols) {
     const out = [];
     for (let r = rows - 1; r >= 0; r--) {
-      const a = mode === 'mix' ? { axis: 'row', row: r, dir: 1 } : { row: r, dir: 1 };
-      const b = mode === 'mix' ? { axis: 'row', row: r, dir: -1 } : { row: r, dir: -1 };
-      out.push(a);
-      out.push(b);
+      out.push({ axis: 'row', row: r, dir: 1 });
+      out.push({ axis: 'row', row: r, dir: -1 });
     }
-    if (mode === 'mix') {
-      for (let c = cols - 1; c >= 0; c--) {
-        out.push({ axis: 'col', row: c, dir: 1 });
-        out.push({ axis: 'col', row: c, dir: -1 });
-      }
+    for (let c = cols - 1; c >= 0; c--) {
+      out.push({ axis: 'col', row: c, dir: 1 });
+      out.push({ axis: 'col', row: c, dir: -1 });
     }
     return out;
   }
 
   /** Copie d'un coup pour l'indice et l'historique de recherche. */
   function hintMove(move) {
-    return move.axis
-      ? { row: move.row, dir: move.dir, axis: move.axis }
-      : { row: move.row, dir: move.dir };
+    return { row: move.row, dir: move.dir, axis: move.axis || 'row' };
   }
 
   /**
@@ -908,16 +670,14 @@
    * Utiliser advanceSearch() pour progresser par petits blocs.
    *
    * search.status : 'pending' | 'solved' | 'dead'
-   * search.path   : coups { row, dir } jusqu'à la poussée qui élimine.
+   * search.path   : coups { row, dir, axis } jusqu'à la poussée qui élimine.
    */
   function beginSearch(state) {
     const { rows, cols } = state;
-    const mode = axisMode(state);
     const search = {
       rows,
       cols,
-      mode,
-      order: moveOrder(mode, rows, cols),
+      order: moveOrder(rows, cols),
       seed: (state.seed || 0) >>> 0,
       visited: new Set(),
       parents: new Map(),
@@ -959,7 +719,7 @@
     while (search.head < search.queue.length && expanded < limit) {
       const current = search.queue[search.head++];
       for (const move of search.order) {
-        const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, search.mode, move.axis);
+        const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, 'mix', move.axis);
         if (!result) continue;
 
         if (result.scored) {
@@ -1064,15 +824,13 @@
   /**
    * Construit un plateau stable, sans groupe formé, avec un coup gagnant.
    *
-   * Toute la grille est remplie de pièces sauf une seule case libre, dans
-   * la rangée du haut (colonne cols - 2), marges comprises.
+   * Toutes les cases sont remplies de pièces.
    *
-   * Le motif gagnant entoure cette case : trois gemmes identiques sont
-   * posées à côté et juste en dessous d'elle, et une quatrième gemme du
-   * même type est au bord gauche de la rangée du bas. Pousser la rangée du
-   * bas vers la gauche fait sortir cette gemme : elle est replacée dans la
-   * seule case libre du haut, contre les trois autres, et forme un groupe
-   * de 4.
+   * Le motif gagnant : trois gemmes identiques sont alignées dans la rangée
+   * 2 (colonnes 2 à 4) et une quatrième gemme du même type est dans la
+   * rangée 4 (colonne 3). Échanger les rangées 3 et 4 (monter la rangée 4 ou
+   * descendre la rangée 3) amène la quatrième gemme juste sous les trois
+   * autres, et forme un groupe de 4.
    *
    * Pour chaque autre case, on choisit un type qui ne crée pas de groupe
    * de 4 avec les pièces déjà posées : le plateau de départ ne contient
@@ -1084,31 +842,16 @@
     const grid = createEmptyGrid(rows, cols);
     let id = 1;
 
-    // Mode mixte : toutes les cases sont remplies au départ, il n'y a
-    // donc pas de case libre.
-    const hole = config.mode === 'mix' ? null : { r: 0, c: cols - 2 };
     const gem = Math.floor(rng() * typeCount);
 
     function place(r, c, type) {
       grid[r][c] = { id: id++, type };
     }
 
-    if (config.mode === 'swap' || config.mode === 'mix') {
-      // Modes échange et mixte : trois gemmes alignées dans la rangée 2
-      // (indice 1) et une quatrième dans la rangée 4 (indice 3), colonne 3
-      // (indice 2). Échanger les rangées d'indice 2 et 3 (monter la
-      // rangée 4 ou descendre la rangée 3) amène la quatrième gemme juste
-      // sous les trois autres : elles forment un groupe de 4.
-      place(1, 1, gem);
-      place(1, 2, gem);
-      place(1, 3, gem);
-      place(3, 2, gem);
-    } else {
-      place(hole.r, hole.c - 1, gem);
-      place(hole.r, hole.c - 2, gem);
-      place(hole.r + 1, hole.c - 1, gem);
-      place(rows - 1, 0, gem);
-    }
+    place(1, 1, gem);
+    place(1, 2, gem);
+    place(1, 3, gem);
+    place(3, 2, gem);
 
     // Remplissage sans jamais former de groupe de 4. Quand aucun type ne
     // convient à une case, le remplissage revient en arrière pour changer
@@ -1120,7 +863,6 @@
     for (let r = rows - 1; r >= 0; r--) {
       for (let c = 0; c < cols; c++) {
         if (grid[r][c] !== null) continue;
-        if (hole && r === hole.r && c === hole.c) continue;
         cells.push({ r, c });
       }
     }
@@ -1168,7 +910,7 @@
         cols: config.cols,
         rows: config.rows,
         typeCount: config.typeCount,
-        mode: config.mode === 'swap' ? 'swap' : (config.mode === 'mix' ? 'mix' : 'row')
+        mode: 'mix'
       },
       rows: config.rows,
       cols: config.cols,
@@ -1180,7 +922,7 @@
       seed: seed === undefined ? null : seed,
       startedAt: Date.now()
     };
-    state.startPieces = state.config.mode === 'mix' ? state.rows * state.cols : state.rows * state.cols - 1;
+    state.startPieces = state.rows * state.cols;
     return state;
   }
 
@@ -1221,7 +963,7 @@
       resolveBoard(state, newStats(), []);
     }
     state.score = 0;
-    state.startPieces = state.config.mode === 'mix' ? state.rows * state.cols : state.rows * state.cols - 1;
+    state.startPieces = state.rows * state.cols;
     return state;
   }
 
@@ -1261,7 +1003,6 @@
     isStable,
     findGroups,
     removeGroups,
-    shiftRowInPlace,
     canPush,
     countPieces,
     findTypeCounts,

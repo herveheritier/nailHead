@@ -24,8 +24,8 @@
 
   const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const MOTION = reducedMotion
-    ? { shift: 55, fall: 45, remove: 100, wrap: 260, reveal: 260, spawn: 130 }
-    : { shift: 145, fall: 112, remove: 240, wrap: 820, reveal: 780, spawn: 380 };
+    ? { shift: 55, fall: 45, remove: 100, reveal: 260, spawn: 130 }
+    : { shift: 145, fall: 112, remove: 240, reveal: 780, spawn: 380 };
 
   const numberFormatter = (function () {
     try {
@@ -72,9 +72,6 @@
     settingsError: document.getElementById('settingsError'),
     settingsApply: document.getElementById('settingsApply'),
     typesHint: document.getElementById('typesHint'),
-    setModeRow: document.getElementById('setModeRow'),
-    setModeSwap: document.getElementById('setModeSwap'),
-    setModeMix: document.getElementById('setModeMix'),
     legendItems: []
   };
 
@@ -153,31 +150,14 @@
     return n > 1 ? pluralForm : singular;
   }
 
-  /** Vrai quand chaque ligne échange sa place avec la ligne voisine. */
-  function isSwapMode() {
-    return !!state && state.config.mode === 'swap';
-  }
-
-  /** Vrai quand lignes et colonnes peuvent échanger deux voisines. */
-  function isMixMode() {
-    return !!state && state.config.mode === 'mix';
-  }
-
-  /** Vrai si les flèches servent à échanger des lignes ou des colonnes. */
-  function isExchangeMode() {
-    return isSwapMode() || isMixMode();
-  }
-
   function lineWithIndex(index, axis) {
     return (axis === 'col' ? 'la colonne ' : 'la ligne ') + (index + 1);
   }
 
-  // Glissement : dir -1 = gauche, +1 = droite.
-  // Échange / mixte : dir -1 = haut (ou gauche pour une colonne), +1 = bas (ou droite).
+  // dir -1 = haut (ou gauche pour une colonne), +1 = bas (ou droite).
   function directionLabel(dir, axis) {
     if (axis === 'col') return dir === 1 ? 'la droite' : 'la gauche';
-    if (isExchangeMode()) return dir === 1 ? 'le bas' : 'le haut';
-    return dir === 1 ? 'la droite' : 'la gauche';
+    return dir === 1 ? 'le bas' : 'le haut';
   }
 
   function bump(el) {
@@ -326,8 +306,7 @@
       '<strong>Grille ' + c.cols + ' × ' + c.rows + '</strong><br>' +
       '<strong>' + c.typeCount + ' types</strong> de pièces<br>' +
       '<strong>' + formatNumber(state.startPieces) + '</strong> pièces au départ<br>' +
-      '<strong>' + (c.mode === 'swap' ? 'Lignes échangées' : (c.mode === 'mix' ? 'Lignes et colonnes échangées' : 'Lignes glissées')) + '</strong>' +
-      (c.mode === 'mix' ? '' : ' : ' + (c.mode === 'swap' ? 'haut / bas' : 'gauche / droite'));
+      '<strong>Lignes et colonnes échangées</strong>';
   }
 
   /* ------------------------------------------------------------------ */
@@ -352,7 +331,6 @@
       return;
     }
     const interactive = isInteractive();
-    const mode = state.config.mode === 'swap' ? 'swap' : (state.config.mode === 'mix' ? 'mix' : 'row');
     const rows = state.rows;
     const cols = state.cols;
     const lineHasPieces = new Array(rows).fill(false);
@@ -365,27 +343,25 @@
           break;
         }
       }
-      canNeg[r] = E.canPush(state, r, -1);
-      canPos[r] = E.canPush(state, r, 1);
+      canNeg[r] = E.canPush(state, r, -1, 'row');
+      canPos[r] = E.canPush(state, r, 1, 'row');
     }
     const colHasPieces = new Array(cols).fill(false);
     const canColNeg = new Array(cols).fill(false);
     const canColPos = new Array(cols).fill(false);
-    if (mode === 'mix') {
-      for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-          if (state.grid[r][c] !== null) {
-            colHasPieces[c] = true;
-            break;
-          }
+    for (let c = 0; c < cols; c++) {
+      for (let r = 0; r < rows; r++) {
+        if (state.grid[r][c] !== null) {
+          colHasPieces[c] = true;
+          break;
         }
-        canColNeg[c] = E.canPush(state, c, -1, 'col');
-        canColPos[c] = E.canPush(state, c, 1, 'col');
       }
+      canColNeg[c] = E.canPush(state, c, -1, 'col');
+      canColPos[c] = E.canPush(state, c, 1, 'col');
     }
     if (!interactive) hover = null;
     renderer.updateScene({
-      mode: mode,
+      mode: 'mix',
       interactive: interactive,
       lineHasPieces: lineHasPieces,
       canNeg: canNeg,
@@ -477,7 +453,7 @@
     });
     els.hintBtn.classList.add('has-hint');
     setStatus(
-      'Indice : ' + (isExchangeMode() ? 'déplacez ' : 'poussez ') + lineWithIndex(move.row, move.axis) +
+      'Indice : déplacez ' + lineWithIndex(move.row, move.axis) +
       ' vers ' + directionLabel(move.dir, move.axis) + '.',
       'hint'
     );
@@ -629,8 +605,8 @@
     }
 
     if (ev.kind === 'swap') {
-      // Modes échange et mixte : les pièces des deux rangées (ou colonnes)
-      // voisines glissent d'une ligne dans l'autre.
+      // Les pièces des deux rangées (ou colonnes) voisines glissent d'une
+      // ligne dans l'autre.
       const colAxis = ev.axis === 'col';
       const row = ev.row;
       const other = ev.other;
@@ -647,83 +623,6 @@
           else it.p.r = it.from + (it.to - it.from) * k;
         }
       });
-    }
-
-    if (ev.kind === 'shift') {
-      const cols = renderer.layout ? renderer.layout.cols : state.cols;
-      const items = [];
-      for (const m of ev.moves) {
-        const p = visual.get(m.id);
-        if (!p) continue;
-        let toC = m.to;
-        // La pièce qui sort glisse légèrement au-delà du bord avant de remonter.
-        if (m.exit) toC = m.to < 0 ? -0.82 : cols - 0.18;
-        items.push({ p: p, fromC: p.c, toC: toC, fromR: p.r, toR: ev.line, exit: !!m.exit });
-      }
-      return tween(MOTION.shift, function (t) {
-        const k = easeInOutQuad(t);
-        for (const it of items) {
-          it.p.c = it.fromC + (it.toC - it.fromC) * k;
-          it.p.r = it.fromR + (it.toR - it.fromR) * k;
-          if (it.exit) {
-            it.p.scale = 1 - 0.12 * k;
-            it.p.alpha = 1 - 0.06 * k;
-          }
-        }
-      });
-    }
-
-    if (ev.kind === 'wrap') {
-      const p = visual.get(ev.id);
-      if (!p || !renderer.layout) return true;
-      const cols = renderer.layout.cols;
-      const startR = p.r;
-      const startC = ev.dir === -1 ? -0.82 : cols - 0.18;
-      const topLane = -0.02;
-      const targetR = ev.toR;
-      const targetC = ev.toC;
-      let lastTrail = 0;
-
-      function dropTrail() {
-        const now = performance.now();
-        if (now - lastTrail < 16) return;
-        lastTrail = now;
-        const L = renderer.layout;
-        if (!L) return;
-        renderer.addTrail(
-          L.boardLeft + (p.c + 0.5) * L.cell,
-          L.boardTop + (p.r + 0.5) * L.cell,
-          p.type
-        );
-      }
-
-      const ok = await tween(MOTION.wrap, function (t) {
-        if (t < 0.30) {
-          // Remontée le long du bord sortant.
-          const k = easeInOutQuad(t / 0.30);
-          p.r = startR + (topLane - startR) * k;
-          p.c = startC;
-        } else if (t < 0.78) {
-          // Traversée au-dessus de la rangée du haut.
-          const k = easeInOutQuad((t - 0.30) / 0.48);
-          p.r = topLane - 0.08 * Math.sin(Math.PI * k);
-          p.c = startC + (targetC - startC) * k;
-        } else {
-          // Pose dans la case choisie.
-          const k = easeInCubic((t - 0.78) / 0.22);
-          p.r = topLane + (targetR - topLane) * k;
-          p.c = targetC;
-        }
-        p.scale = 1.08;
-        p.alpha = 1;
-        dropTrail();
-      });
-      if (!ok) return false;
-      p.r = targetR;
-      p.c = targetC;
-      p.scale = 1;
-      p.alpha = 1;
-      return true;
     }
 
     if (ev.kind === 'fall') {
@@ -828,15 +727,13 @@
 
     animating = true;
     refreshControls();
-    let busyText = 'La ligne glisse…';
-    if (isMixMode() && axis === 'col') busyText = 'Les colonnes échangent leurs places…';
-    else if (isExchangeMode()) busyText = 'Les lignes échangent leurs places…';
+    const busyText = axis === 'col'
+      ? 'Les colonnes échangent leurs places…'
+      : 'Les lignes échangent leurs places…';
     setStatus(busyText, 'busy');
 
     for (const ev of res.events) {
-      if (ev.kind === 'wrap') {
-        setStatus('Une pièce sort et reprend sa place…', 'busy');
-      } else if (ev.kind === 'fall') {
+      if (ev.kind === 'fall') {
         setStatus('Les pièces tombent…', 'busy');
       } else if (ev.kind === 'remove') {
         const total = ev.groups.reduce(function (n, group) { return n + group.cells.length; }, 0);
@@ -917,7 +814,7 @@
     hideToast();
 
     renderer.updateScene({ hover: null, hint: null, shake: null });
-    renderer.setBoard(state.rows, state.cols, state.config.mode);
+    renderer.setBoard(state.rows, state.cols);
     fitBoardHost();
 
     visual = new Map();
@@ -973,8 +870,8 @@
       }, 380);
       showToast(
         'Cette ' + (hitAxis === 'col' ? 'colonne' : 'ligne') + ' ne peut pas être ' +
-        (isExchangeMode() ? 'déplacée' : 'poussée') + ' vers ' + directionLabel(hit.dir, hitAxis) +
-        (isExchangeMode() ? ' : elle est déjà au bord de la grille.' : ' : aucune case libre n’est disponible.'),
+        'déplacée vers ' + directionLabel(hit.dir, hitAxis) +
+        ' : elle est déjà au bord de la grille.',
         2800
       );
       return;
@@ -1062,9 +959,6 @@
       const input = $(f.id);
       if (input) input.value = String(config[f.key]);
     }
-    if (els.setModeRow) els.setModeRow.checked = config.mode !== 'swap' && config.mode !== 'mix';
-    if (els.setModeSwap) els.setModeSwap.checked = config.mode === 'swap';
-    if (els.setModeMix) els.setModeMix.checked = config.mode === 'mix';
     handleSettingsChange();
     openModal('settingsModal');
   }
@@ -1080,7 +974,7 @@
       }
       raw[f.key] = value;
     }
-    raw.mode = els.setModeMix && els.setModeMix.checked ? 'mix' : (els.setModeSwap && els.setModeSwap.checked ? 'swap' : 'row');
+    raw.mode = 'mix';
     return { raw: raw, errors: errors };
   }
 
@@ -1110,7 +1004,7 @@
       '<span class="sep">·</span>' +
       '<span><strong>' + c.typeCount + ' types</strong> : ' + types + '</span>' +
       '<span class="sep">·</span>' +
-      '<span>' + (c.mode === 'mix' ? 'Échange <strong>lignes et colonnes</strong>' : (c.mode === 'swap' ? 'Échange <strong>haut / bas</strong>' : 'Glissement <strong>gauche / droite</strong>')) + '</span>';
+      '<span>Échange <strong>lignes et colonnes</strong></span>';
   }
 
   function onSettingsSubmit(e) {
@@ -1126,7 +1020,7 @@
     startNewGame(result.raw);
     showToast(
       'Nouvelle grille : ' + config.cols + ' × ' + config.rows +
-      (config.mode === 'mix' ? ' · échange de lignes et de colonnes.' : (config.mode === 'swap' ? ' · lignes échangées haut / bas.' : ' · lignes glissées gauche / droite.')),
+      ' · échange de lignes et de colonnes.',
       2000
     );
   }
@@ -1193,13 +1087,8 @@
     const railFactor = 0.86;
     const marginX = Math.min(16, width * 0.03);
     const cellByWidth = (width - 2 * marginX) / (state.cols + 2 * railFactor);
-    let ideal;
-    if (state.config.mode === 'mix') {
-      // Flèches aussi au-dessus et au-dessous du plateau.
-      ideal = (state.rows + 2 * railFactor) * cellByWidth + 32;
-    } else {
-      ideal = state.rows * cellByWidth * 1.07 + 14;
-    }
+    // Flèches aussi au-dessus et au-dessous du plateau.
+    const ideal = (state.rows + 2 * railFactor) * cellByWidth + 32;
     const cap = Math.max(300, Math.min(window.innerHeight * 0.72, 720));
     const target = Math.round(Math.min(cap, Math.max(300, ideal)));
     if (Math.abs(els.boardHost.getBoundingClientRect().height - target) > 0.5) {
@@ -1277,10 +1166,6 @@
       const steppers = els.settingsForm.querySelectorAll('[data-step]');
       for (const btn of steppers) {
         btn.addEventListener('click', function () { stepSetting(btn); });
-      }
-      const modeRadios = els.settingsForm.querySelectorAll('input[name="setMode"]');
-      for (const radio of modeRadios) {
-        radio.addEventListener('change', handleSettingsChange);
       }
     }
 

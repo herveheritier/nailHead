@@ -250,7 +250,7 @@
     this.scene = {
       rows: 8,
       cols: 8,
-      mode: 'row',
+      mode: 'mix',
       interactive: false,
       lineHasPieces: [],
       canNeg: [],
@@ -343,10 +343,10 @@
     this._recomputeLayout();
   };
 
-  Renderer.prototype.setBoard = function (rows, cols, mode) {
+  Renderer.prototype.setBoard = function (rows, cols) {
     this.scene.rows = rows;
     this.scene.cols = cols;
-    this.scene.mode = mode === 'swap' ? 'swap' : (mode === 'mix' ? 'mix' : 'row');
+    this.scene.mode = 'mix';
     this._recomputeLayout();
   };
 
@@ -360,23 +360,22 @@
       return;
     }
     const railFactor = 0.86;
-    const both = this.scene.mode === 'mix';
     const marginX = Math.min(16, W * 0.03);
     const marginY = Math.min(12, H * 0.025);
-    // Mode mixte : une marge aussi au-dessus et au-dessous du plateau pour
-    // les flèches des colonnes.
+    // Marges gauche / droite pour les flèches des rangées, et haut / bas
+    // pour les flèches des colonnes.
     const cellW = (W - 2 * marginX) / (cols + 2 * railFactor);
-    const cellH = (H - 2 * marginY) / (rows + (both ? 2 * railFactor : 0));
+    const cellH = (H - 2 * marginY) / (rows + 2 * railFactor);
     const cell = Math.max(14, Math.min(cellW, cellH));
     const rail = cell * railFactor;
     const boardW = cols * cell;
     const boardH = rows * cell;
     const totalW = boardW + 2 * rail;
-    const totalH = boardH + (both ? 2 * rail : 0);
+    const totalH = boardH + 2 * rail;
     const originX = (W - totalW) / 2;
     const originY = (H - totalH) / 2;
     const boardLeft = originX + rail;
-    const boardTop = originY + (both ? rail : 0);
+    const boardTop = originY + rail;
     this.layout = {
       W, H, rows, cols, cell, rail,
       originX, originY,
@@ -407,30 +406,18 @@
     if (x < 0 || y < 0 || x > L.W || y > L.H) return null;
     const reach = L.cell * 0.46;
 
-    if (sc.mode === 'mix') {
-      // Flèches des rangées : haut / bas, dans les marges gauche et droite.
-      const row = Math.floor((y - L.boardTop) / L.cell);
-      if (row >= 0 && row < L.rows && sc.lineHasPieces[row]) {
-        if (Math.abs(x - L.leftButtonX) <= reach) return { axis: 'row', line: row, side: -1, dir: -1 };
-        if (Math.abs(x - L.rightButtonX) <= reach) return { axis: 'row', line: row, side: 1, dir: 1 };
-      }
-      // Flèches des colonnes : gauche / droite, dans les marges haute et basse.
-      const col = Math.floor((x - L.boardLeft) / L.cell);
-      if (col >= 0 && col < L.cols && sc.colHasPieces[col]) {
-        if (Math.abs(y - L.topButtonY) <= reach) return { axis: 'col', line: col, side: -1, dir: -1 };
-        if (Math.abs(y - L.bottomButtonY) <= reach) return { axis: 'col', line: col, side: 1, dir: 1 };
-      }
-      return null;
+    // Flèches des rangées : haut / bas, dans les marges gauche et droite.
+    const row = Math.floor((y - L.boardTop) / L.cell);
+    if (row >= 0 && row < L.rows && sc.lineHasPieces[row]) {
+      if (Math.abs(x - L.leftButtonX) <= reach) return { axis: 'row', line: row, side: -1, dir: -1 };
+      if (Math.abs(x - L.rightButtonX) <= reach) return { axis: 'row', line: row, side: 1, dir: 1 };
     }
-
-    const line = Math.floor((y - L.boardTop) / L.cell);
-    if (line < 0 || line >= L.rows) return null;
-    if (!sc.lineHasPieces[line]) return null;
-    const swap = sc.mode === 'swap';
-    // Mode lignes : bouton gauche -> dir +1 (droite), bouton droit -> dir -1 (gauche).
-    // Mode échange : bouton gauche -> dir -1 (haut), bouton droit -> dir +1 (bas).
-    if (Math.abs(x - L.leftButtonX) <= reach) return { line, side: -1, dir: swap ? -1 : 1 };
-    if (Math.abs(x - L.rightButtonX) <= reach) return { line, side: 1, dir: swap ? 1 : -1 };
+    // Flèches des colonnes : gauche / droite, dans les marges haute et basse.
+    const col = Math.floor((x - L.boardLeft) / L.cell);
+    if (col >= 0 && col < L.cols && sc.colHasPieces[col]) {
+      if (Math.abs(y - L.topButtonY) <= reach) return { axis: 'col', line: col, side: -1, dir: -1 };
+      if (Math.abs(y - L.bottomButtonY) <= reach) return { axis: 'col', line: col, side: 1, dir: 1 };
+    }
     return null;
   };
 
@@ -672,43 +659,36 @@
     const L = this.layout;
     const sc = this.scene;
     const btnHalf = Math.min(L.rail * 0.31, L.cell * 0.32);
-    const swap = sc.mode === 'swap' || sc.mode === 'mix';
     const buttons = [];
 
     // Boutons des rangées : flèches haut / bas dans les marges gauche et droite.
-    // side -1 : bouton de gauche ; side 1 : bouton de droite.
+    // side -1 : bouton de gauche (vers le haut) ; side 1 : bouton de droite (vers le bas).
     for (let line = 0; line < L.rows; line++) {
       if (!sc.lineHasPieces[line]) continue;
       const cy = L.boardTop + (line + 0.5) * L.cell;
       for (const side of [-1, 1]) {
-        // Mode lignes : gauche = vers la droite (canPos), droite = vers la gauche (canNeg).
-        // Modes échange et mixte : gauche = vers le haut (canNeg), droite = vers le bas (canPos).
         buttons.push({
           axis: 'row', line, side,
           cx: side === -1 ? L.leftButtonX : L.rightButtonX, cy,
-          dir: swap ? side : -side,
-          canDir: swap
-            ? (side === -1 ? !!sc.canNeg[line] : !!sc.canPos[line])
-            : (side === -1 ? !!sc.canPos[line] : !!sc.canNeg[line]),
-          rot: swap ? (side === -1 ? 0 : Math.PI) : (side === -1 ? Math.PI / 2 : -Math.PI / 2)
+          dir: side,
+          canDir: side === -1 ? !!sc.canNeg[line] : !!sc.canPos[line],
+          rot: side === -1 ? 0 : Math.PI
         });
       }
     }
 
-    // Mode mixte : boutons des colonnes, flèches gauche / droite en haut et en bas.
-    if (sc.mode === 'mix') {
-      for (let col = 0; col < L.cols; col++) {
-        if (!sc.colHasPieces || !sc.colHasPieces[col]) continue;
-        const cx = L.boardLeft + (col + 0.5) * L.cell;
-        for (const side of [-1, 1]) {
-          buttons.push({
-            axis: 'col', line: col, side, cx,
-            cy: side === -1 ? L.topButtonY : L.bottomButtonY,
-            dir: side,
-            canDir: side === -1 ? !!sc.canColNeg[col] : !!sc.canColPos[col],
-            rot: side === -1 ? -Math.PI / 2 : Math.PI / 2
-          });
-        }
+    // Boutons des colonnes : flèches gauche / droite en haut et en bas.
+    for (let col = 0; col < L.cols; col++) {
+      if (!sc.colHasPieces || !sc.colHasPieces[col]) continue;
+      const cx = L.boardLeft + (col + 0.5) * L.cell;
+      for (const side of [-1, 1]) {
+        buttons.push({
+          axis: 'col', line: col, side, cx,
+          cy: side === -1 ? L.topButtonY : L.bottomButtonY,
+          dir: side,
+          canDir: side === -1 ? !!sc.canColNeg[col] : !!sc.canColPos[col],
+          rot: side === -1 ? -Math.PI / 2 : Math.PI / 2
+        });
       }
     }
 
