@@ -71,7 +71,7 @@
             <span class="step-num" aria-hidden="true">1</span>
             <div>
               <strong>Poussez une ligne</strong>
-              <p>Cliquez sur la flèche à gauche ou à droite. Toute la ligne glisse d’une case. Une pièce qui sort de la grille est renvoyée tout en haut, dans une case libre au hasard.</p>
+              <p>Cliquez sur une flèche. En mode Glissement, la rangée glisse à gauche ou à droite et une pièce qui sort de la grille est renvoyée dans une case libre du haut. En mode Échange, la rangée prend la place de celle du dessus ou du dessous. En mode Mixte, on échange deux lignes voisines ou deux colonnes voisines ; toutes les cases sont remplies au départ.</p>
             </div>
           </li>
           <li>
@@ -106,7 +106,7 @@
 
       <section class="board-column" aria-label="Plateau de jeu">
         <div class="board-host" id="boardHost">
-          <canvas id="glCanvas" role="img" aria-label="Plateau de jeu Cascade. Cliquez sur les flèches à gauche ou à droite d’une ligne pour la pousser.">
+          <canvas id="glCanvas" role="img" aria-label="Plateau de jeu Cascade. Cliquez sur une flèche pour déplacer une ligne.">
             Votre navigateur ne prend pas en charge WebGL. Activez-le pour jouer à Cascade.
           </canvas>
           <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
@@ -143,7 +143,7 @@
             <span class="status-dot" aria-hidden="true"></span>
             <span id="statusText">À vous de jouer</span>
           </div>
-          <div class="hint-line">Cliquez sur une flèche pour pousser une ligne.</div>
+          <div class="hint-line">Cliquez sur une flèche pour déplacer une ligne.</div>
         </div>
       </section>
 
@@ -191,16 +191,19 @@
           <span class="rule-icon" aria-hidden="true">→</span>
           <div>
             <h3>Pousser une ligne</h3>
-            <p>Chaque ligne qui contient des pièces affiche une flèche à gauche et une à droite. Une flèche est active si la ligne peut avancer ou si une pièce de tête peut sortir de la grille.</p>
-            <p>Une pression sur la flèche de droite fait glisser toute la ligne d’une case vers la gauche. Une pression sur la flèche de gauche fait glisser toute la ligne d’une case vers la droite. Les types de pièces n’ont aucune importance.</p>
+            <p>Le mode de jeu se règle dans <strong>Paramètres</strong>. Chaque rangée qui contient des pièces affiche deux flèches. Les types de pièces n’ont aucune importance.</p>
+            <p><strong>Mode Glissement (par défaut) :</strong> les flèches sont à gauche et à droite de la rangée, et elles sont actives si la rangée peut avancer ou si une pièce de tête peut sortir de la grille. La flèche de droite fait glisser la rangée d’une case vers la gauche ; la flèche de gauche la fait glisser d’une case vers la droite.</p>
+            <p><strong>Mode Échange :</strong> la flèche de gauche (vers le haut) échange le contenu de la rangée avec la rangée juste au-dessus ; la flèche de droite (vers le bas) l’échange avec la rangée juste en dessous. La rangée du haut ne peut pas monter, la rangée du bas ne peut pas descendre.</p>
+            <p><strong>Mode Mixte :</strong> toutes les cases sont remplies au départ. Chaque rangée affiche ses flèches vers le haut et vers le bas à gauche et à droite, et chaque colonne affiche ses flèches vers la gauche et vers la droite au-dessus et au-dessous. Une flèche échange la rangée (ou la colonne) avec sa voisine du côté indiqué. La rangée du haut ne peut pas monter, celle du bas ne peut pas descendre ; la colonne de gauche ne peut pas aller à gauche, celle de droite ne peut pas aller à droite.</p>
           </div>
         </article>
         <article class="rule">
           <span class="rule-icon" aria-hidden="true">↺</span>
           <div>
             <h3>La pièce qui sort de la grille</h3>
-            <p>Quand la pièce de tête poussée dépasse le bord de la grille, elle en sort. Elle est alors replacée dans une case libre de la rangée du haut, choisie au hasard. Si la rangée du haut est entièrement occupée, la pièce reprend la case libérée par le glissement, à l’autre bout de sa ligne : la ligne tourne d’une case. Toute ligne qui contient au moins une pièce peut donc toujours être poussée, des deux côtés.</p>
+            <p>En mode Glissement, quand la pièce de tête poussée dépasse le bord de la grille, elle en sort. Elle est alors replacée dans une case libre de la rangée du haut, choisie au hasard. Si la rangée du haut est entièrement occupée, la pièce reprend la case libérée par le glissement, à l’autre bout de sa rangée : la rangée tourne d’une case. Toute rangée qui contient au moins une pièce peut donc toujours être poussée, des deux côtés.</p>
             <p>Son trajet est animé pour que vous puissiez la suivre : elle quitte le plateau par le côté, remonte le long du bord, traverse le haut de la grille et se pose dans sa nouvelle case. Elle retombe ensuite normalement si elle n’a pas d’appui.</p>
+            <p>En modes Échange et Mixte, aucune pièce ne sort de la grille : les deux rangées (ou colonnes) échangent tout leur contenu, puis la gravité et les éliminations s’appliquent normalement.</p>
           </div>
         </article>
         <article class="rule">
@@ -248,7 +251,34 @@
           </div>
           <button type="button" class="icon-btn" data-close="settingsModal" aria-label="Fermer les paramètres">×</button>
         </div>
-        <p class="modal-lead">Choisissez la taille de la grille et les types de pièces. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
+        <p class="modal-lead">Choisissez la taille de la grille, les types de pièces et le mode de jeu. La partie en cours sera remplacée par une nouvelle partie avec ces réglages.</p>
+
+        <div class="mode-choice" role="radiogroup" aria-labelledby="modeChoiceLabel">
+          <span class="mode-label" id="modeChoiceLabel">Mode de jeu</span>
+          <div class="mode-options">
+            <label class="check-field">
+              <input class="check-input" type="radio" name="setMode" id="setModeRow" value="row" checked>
+              <span class="check-text">
+                <span>Lignes — glisser gauche / droite</span>
+                <small>Chaque rangée glisse d’une case à gauche ou à droite. Les flèches sont à gauche et à droite de la rangée.</small>
+              </span>
+            </label>
+            <label class="check-field">
+              <input class="check-input" type="radio" name="setMode" id="setModeSwap" value="swap">
+              <span class="check-text">
+                <span>Lignes — échanger haut / bas</span>
+                <small>La flèche du haut échange la rangée avec celle du dessus ; la flèche du bas avec celle du dessous.</small>
+              </span>
+            </label>
+            <label class="check-field">
+              <input class="check-input" type="radio" name="setMode" id="setModeMix" value="mix">
+              <span class="check-text">
+                <span>Lignes et colonnes — échanger</span>
+                <small>Échange deux lignes voisines ou deux colonnes voisines. Toutes les cases sont remplies au départ.</small>
+              </span>
+            </label>
+          </div>
+        </div>
 
         <div class="field-grid">
           <label class="field">

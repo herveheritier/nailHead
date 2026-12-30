@@ -984,6 +984,30 @@ input {
   font-weight: 700;
 }
 
+.mode-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 0;
+}
+
+.mode-label {
+  color: #e9f0ff;
+  font-size: .86rem;
+  font-weight: 700;
+}
+
+.mode-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+/* Un nombre impair d'options fait occuper toute la largeur à la dernière. */
+.mode-options .check-field:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .field-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1531,7 +1555,8 @@ input {
 }
 
 @media (max-width: 400px) {
-  .field-grid {
+  .field-grid,
+  .mode-options {
     grid-template-columns: 1fr;
   }
 
