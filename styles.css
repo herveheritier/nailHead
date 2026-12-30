@@ -543,7 +543,49 @@ input {
   border-top: 0;
 }
 
-.btn-help {
+.corner-btn {
+  position: absolute;
+  z-index: 5;
+  width: var(--help-btn-size, 40px);
+  height: var(--help-btn-size, 40px);
+  padding: 0;
+  border-radius: 50%;
+  border-color: rgba(169, 196, 255, .32);
+  background: linear-gradient(145deg, #3a5da0 0%, #0b1430 70%);
+  color: #d9e6ff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .28), inset 0 1px 0 rgba(255, 255, 255, .16);
+}
+
+.corner-btn svg {
+  width: calc(var(--help-btn-size, 40px) * 0.52);
+  height: calc(var(--help-btn-size, 40px) * 0.52);
+}
+
+.corner-btn:hover {
+  border-color: rgba(217, 241, 255, .8);
+  background: linear-gradient(145deg, #4f9fe0 0%, #163062 70%);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(95, 210, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+
+.corner-left {
+  left: var(--rot-left, 4px);
+  bottom: var(--rot-bottom, 4px);
+}
+
+.corner-right {
+  right: var(--rot-right, 4px);
+  bottom: var(--rot-bottom, 4px);
+}
+
+.corner-top-left {
+  left: var(--hint-left, 4px);
+  top: var(--hint-top, 4px);
+}
+
+.btn-help,
+.btn-gear,
+.btn-new {
   position: fixed;
   top: 16px;
   right: 16px;
@@ -553,16 +595,43 @@ input {
   padding: 0;
   border-radius: 50%;
   background: rgba(19, 31, 69, .88);
-  font-size: calc(var(--help-btn-size, 40px) * 0.48);
   font-weight: 800;
   line-height: 1;
   box-shadow: 0 8px 22px rgba(0, 0, 0, .32);
 }
 
+.btn-help {
+  font-size: calc(var(--help-btn-size, 40px) * 0.48);
+}
+
+.btn-gear {
+  right: calc(16px + var(--help-btn-size, 40px) + 8px);
+}
+
+.btn-new {
+  right: calc(16px + (var(--help-btn-size, 40px) + 8px) * 2);
+}
+
+.btn-gear svg,
+.btn-new svg {
+  width: calc(var(--help-btn-size, 40px) * 0.52);
+  height: calc(var(--help-btn-size, 40px) * 0.52);
+}
+
 @media (max-width: 720px) {
-  .btn-help {
+  .btn-help,
+  .btn-gear,
+  .btn-new {
     top: 10px;
     right: 10px;
+  }
+
+  .btn-gear {
+    right: calc(10px + var(--help-btn-size, 40px) + 8px);
+  }
+
+  .btn-new {
+    right: calc(10px + (var(--help-btn-size, 40px) + 8px) * 2);
   }
 }
 

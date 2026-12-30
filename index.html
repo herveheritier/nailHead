@@ -49,20 +49,6 @@
         </div>
       </div>
 
-      <nav class="actions" aria-label="Commandes du jeu">
-        <button type="button" class="btn btn-ghost" id="hintBtn">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.3 2.3h4.8c.1-.9.6-1.7 1.3-2.3A6 6 0 0 0 12 3Zm-2.2 15h4.4v1.2a1.8 1.8 0 0 1-1.8 1.8h-.8a1.8 1.8 0 0 1-1.8-1.8V18Z" fill="currentColor"/></svg>
-          Indice
-        </button>
-        <button type="button" class="btn btn-ghost" id="rotateLeftBtn" aria-label="Pivoter le plateau vers la gauche" title="Pivoter le plateau vers la gauche (quart de tour)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.5 6.5V12H10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button type="button" class="btn btn-ghost" id="rotateRightBtn" aria-label="Pivoter le plateau vers la droite" title="Pivoter le plateau vers la droite (quart de tour)">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 0-2.2 5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19.5 6.5V12H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <button type="button" class="btn btn-ghost" id="settingsBtn">Paramètres</button>
-        <button type="button" class="btn btn-primary" id="newBtn">Nouvelle partie</button>
-      </nav>
     </header>
 
     <main class="game-layout">
@@ -73,6 +59,16 @@
           </canvas>
           <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
           <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+          <button type="button" class="btn btn-ghost corner-btn corner-top-left" id="hintBtn" aria-label="Indice" title="Indice">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.3 2.3h4.8c.1-.9.6-1.7 1.3-2.3A6 6 0 0 0 12 3Zm-2.2 15h4.4v1.2a1.8 1.8 0 0 1-1.8 1.8h-.8a1.8 1.8 0 0 1-1.8-1.8V18Z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="btn btn-ghost corner-btn corner-left" id="rotateLeftBtn" aria-label="Pivoter le plateau vers la gauche" title="Pivoter le plateau vers la gauche (quart de tour)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4.5 6.5V12H10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="btn btn-ghost corner-btn corner-right" id="rotateRightBtn" aria-label="Pivoter le plateau vers la droite" title="Pivoter le plateau vers la droite (quart de tour)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 0-2.2 5.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M19.5 6.5V12H14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
 
           <div class="overlay hidden" id="gameOver" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
             <div class="overlay-card">
@@ -128,6 +124,12 @@
     </footer>
   </div>
 
+  <button type="button" class="btn btn-ghost btn-new" id="newBtn" aria-label="Nouvelle partie" title="Nouvelle partie">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </button>
+  <button type="button" class="btn btn-ghost btn-gear" id="settingsBtn" aria-label="Paramètres" title="Paramètres">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.03 7.03 0 0 0-1.63-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.59.24-1.13.56-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.74 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.38 1.04.7 1.63.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .5-.42l.36-2.54c.59-.24 1.13-.56 1.63-.94l2.39.96a.5.5 0 0 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z" fill="currentColor"/></svg>
+  </button>
   <button type="button" class="btn btn-ghost btn-help" id="rulesBtn" aria-label="Aide, règles et gemmes" title="Aide, règles et gemmes">?</button>
 
   <!-- Fenêtre des règles -->
@@ -201,7 +203,7 @@
           <span class="rule-icon" aria-hidden="true">↻</span>
           <div>
             <h3>Rotation du plateau</h3>
-            <p>Deux boutons, en haut de la page, font pivoter tout le plateau d’un quart de tour vers la gauche ou vers la droite. La grille, les pièces qu’elle contient et les boutons d’échange tournent ensemble.</p>
+            <p>Deux boutons, aux coins gauche et droit en bas de la grille, font pivoter tout le plateau d’un quart de tour vers la gauche ou vers la droite. La grille, les pièces qu’elle contient et les boutons d’échange tournent ensemble.</p>
             <p>La gravité tombe toujours vers le bas du plateau dans son orientation actuelle. Après une rotation, les pièces tombent donc vers le côté du plateau qui est maintenant en bas. La rotation ne rapporte pas de points et ne compte pas comme un coup.</p>
           </div>
         </article>

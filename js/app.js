@@ -1117,10 +1117,19 @@
     const rect = els.boardHost.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return;
     renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
-    // Le bouton d'aide a le même diamètre que la longueur des pastilles.
+    // Le bouton d'aide et les boutons de rotation ont la même dimension
+    // que la longueur des pastilles d'échange.
     const L = renderer.layout;
     if (L) {
-      document.documentElement.style.setProperty('--help-btn-size', Math.round(L.cell * 0.56) + 'px');
+      const size = Math.max(18, Math.round(L.cell * 0.56));
+      const half = size / 2;
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty('--help-btn-size', size + 'px');
+      rootStyle.setProperty('--rot-left', Math.round(L.leftButtonX - half) + 'px');
+      rootStyle.setProperty('--rot-right', Math.round(L.W - L.rightButtonX - half) + 'px');
+      rootStyle.setProperty('--rot-bottom', Math.round(L.H - L.bottomButtonY - half) + 'px');
+      rootStyle.setProperty('--hint-left', Math.round(L.leftButtonX - half) + 'px');
+      rootStyle.setProperty('--hint-top', Math.round(L.topButtonY - half) + 'px');
     }
   }
 
