@@ -24,8 +24,8 @@
 
   const reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const MOTION = reducedMotion
-    ? { shift: 55, fall: 45, remove: 100, reveal: 260, spawn: 130 }
-    : { shift: 145, fall: 112, remove: 240, reveal: 780, spawn: 380 };
+    ? { shift: 55, fall: 45, remove: 100, reveal: 260, spawn: 130, rotate: 0 }
+    : { shift: 145, fall: 112, remove: 240, reveal: 780, spawn: 380, rotate: 460 };
 
   const numberFormatter = (function () {
     try {
@@ -44,6 +44,8 @@
     bestValue: document.getElementById('bestValue'),
     piecesValue: document.getElementById('piecesValue'),
     hintBtn: document.getElementById('hintBtn'),
+    rotateLeftBtn: document.getElementById('rotateLeftBtn'),
+    rotateRightBtn: document.getElementById('rotateRightBtn'),
     rulesBtn: document.getElementById('rulesBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
     newBtn: document.getElementById('newBtn'),
@@ -327,6 +329,8 @@
     if (!state) {
       renderer.updateScene({ interactive: false, hover: null });
       els.hintBtn.disabled = true;
+      els.rotateLeftBtn.disabled = true;
+      els.rotateRightBtn.disabled = true;
       updateCursor();
       return;
     }
@@ -372,6 +376,8 @@
       hover: interactive ? hover : null
     });
     els.hintBtn.disabled = !interactive;
+    els.rotateLeftBtn.disabled = !interactive;
+    els.rotateRightBtn.disabled = !interactive;
     updateCursor();
   }
 
@@ -631,7 +637,7 @@
       const items = [];
       for (const m of ev.moves) {
         const p = visual.get(m.id);
-        if (p) items.push({ p: p, fromR: p.r, toR: m.toR, fromC: p.c, toC: m.c });
+        if (p) items.push({ p: p, fromR: p.r, toR: m.toR, fromC: p.c, toC: m.toC });
       }
       return tween(MOTION.fall, function (t) {
         const k = t * t;
@@ -692,7 +698,8 @@
       const sub = ev.chain > 1
         ? 'Chaîne ×' + ev.chain
         : (ev.groups.length > 1 ? ev.groups.length + ' groupes' : '');
-      spawnScorePopup(sx / cells.length, sy / cells.length, '+' + formatNumber(ev.points), sub, '');
+      const popPos = renderer.toScreen(sx / cells.length, sy / cells.length);
+      spawnScorePopup(popPos.x, popPos.y, '+' + formatNumber(ev.points), sub, '');
 
       if (targets.length > 0) {
         const ok = await tween(MOTION.remove, function (t) {
@@ -756,7 +763,8 @@
       updateScoreUI(true);
       const L = renderer.layout;
       if (L) {
-        spawnScorePopup(L.boardLeft + L.boardW / 2, L.boardTop + L.boardH * 0.42, '+500', 'Plateau vidé', 'is-bonus');
+        const bonusPos = renderer.toScreen(L.boardLeft + L.boardW / 2, L.boardTop + L.boardH * 0.42);
+        spawnScorePopup(bonusPos.x, bonusPos.y, '+500', 'Plateau vidé', 'is-bonus');
       }
       setStatus('Plateau vidé ! +500 points', 'busy');
       await new Promise(function (resolve) { window.setTimeout(resolve, reducedMotion ? 80 : 240); });
@@ -780,6 +788,43 @@
     updateMaxChain();
     refreshControls();
     analyzeState(false);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Rotation du plateau                                                 */
+  /* ------------------------------------------------------------------ */
+
+  function rotateBoard(direction) {
+    if (!renderer || !isInteractive()) return;
+    const startAngle = renderer.scene.rotation || 0;
+    const delta = direction * Math.PI / 2;
+    const target = startAngle + delta;
+    const myEpoch = epoch;
+
+    hover = null;
+    animating = true;
+    renderer.updateScene({ hover: null, shake: null });
+    refreshControls();
+    setStatus(
+      direction > 0 ? 'Rotation du plateau vers la droite…' : 'Rotation du plateau vers la gauche…',
+      'busy'
+    );
+
+    tween(MOTION.rotate, function (t) {
+      const k = easeInOutQuad(t);
+      renderer.updateScene({ rotation: startAngle + delta * k });
+    }).then(function (ok) {
+      if (!ok || myEpoch !== epoch) return;
+      renderer.updateScene({ rotation: target });
+      const quarter = Math.round(target / (Math.PI / 2));
+      state.orientation = ((quarter % 4) + 4) % 4;
+      currentHint = null;
+      els.hintBtn.classList.remove('has-hint');
+      animating = false;
+      refreshControls();
+      setStatus('À vous de jouer.', 'idle');
+      analyzeState(false);
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -815,7 +860,7 @@
     els.fxLayer.innerHTML = '';
     hideToast();
 
-    renderer.updateScene({ hover: null, hint: null, shake: null });
+    renderer.updateScene({ hover: null, hint: null, shake: null, rotation: 0 });
     renderer.setBoard(state.rows, state.cols);
     fitBoardHost();
 
@@ -1072,6 +1117,11 @@
     const rect = els.boardHost.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return;
     renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+    // Le bouton d'aide a le même diamètre que la longueur des pastilles.
+    const L = renderer.layout;
+    if (L) {
+      document.documentElement.style.setProperty('--help-btn-size', Math.round(L.cell * 0.56) + 'px');
+    }
   }
 
   /**
@@ -1087,9 +1137,11 @@
     if (width < 2) return;
     const railFactor = 0.86;
     const marginX = Math.min(16, width * 0.03);
-    const cellByWidth = (width - 2 * marginX) / (state.cols + 2 * railFactor);
-    // Flèches aussi au-dessus et au-dessous du plateau.
-    const ideal = (state.rows + 2 * railFactor) * cellByWidth + 32;
+    const maxDim = Math.max(state.rows, state.cols);
+    const cellByWidth = (width - 2 * marginX) / (maxDim + 2 * railFactor);
+    // Le plateau peut tourner d'un quart de tour : on garde de la place
+    // pour les deux orientations.
+    const ideal = (maxDim + 2 * railFactor) * cellByWidth + 32;
     const cap = Math.max(300, Math.min(window.innerHeight * 0.72, 720));
     const target = Math.round(Math.min(cap, Math.max(300, ideal)));
     if (Math.abs(els.boardHost.getBoundingClientRect().height - target) > 0.5) {
@@ -1116,6 +1168,8 @@
 
   function bindEvents() {
     els.hintBtn.addEventListener('click', onHintClick);
+    els.rotateLeftBtn.addEventListener('click', function () { rotateBoard(-1); });
+    els.rotateRightBtn.addEventListener('click', function () { rotateBoard(1); });
     els.newBtn.addEventListener('click', function () {
       if (renderer) startNewGame(config);
     });

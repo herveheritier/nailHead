@@ -35,10 +35,16 @@
     'uniform vec2 u_res;',
     'uniform vec2 u_center;',
     'uniform vec2 u_half;',
+    'uniform vec2 u_pivot;',
+    'uniform float u_cos;',
+    'uniform float u_sin;',
+    'uniform float u_scale;',
     'varying vec2 v_uv;',
     'void main() {',
     '  v_uv = a_pos;',
     '  vec2 p = u_center + a_pos * u_half;',
+    '  p = (p - u_pivot) * u_scale;',
+    '  p = u_pivot + vec2(p.x * u_cos - p.y * u_sin, p.x * u_sin + p.y * u_cos);',
     '  vec2 clip = vec2(p.x / u_res.x * 2.0 - 1.0, 1.0 - p.y / u_res.y * 2.0);',
     '  gl_Position = vec4(clip, 0.0, 1.0);',
     '}'
@@ -255,9 +261,11 @@
     this.dpr = 1;
     this._lastTime = 0;
     this._running = false;
+    this.view = { rot: 0, scale: 1, pivotX: 0, pivotY: 0 };
     this.scene = {
       rows: 8,
       cols: 8,
+      rotation: 0,
       mode: 'mix',
       interactive: false,
       lineHasPieces: [],
@@ -297,7 +305,8 @@
     gl.useProgram(program);
 
     const names = [
-      'u_res', 'u_center', 'u_half', 'u_aspect', 'u_radius', 'u_rot', 'u_shape',
+      'u_res', 'u_center', 'u_half', 'u_pivot', 'u_cos', 'u_sin', 'u_scale',
+      'u_aspect', 'u_radius', 'u_rot', 'u_shape',
       'u_mode', 'u_alpha', 'u_soft', 'u_stroke', 'u_glint', 'u_aa', 'u_colA', 'u_colB'
     ];
     for (const name of names) this.uniforms[name] = gl.getUniformLocation(program, name);
@@ -372,8 +381,11 @@
     const marginY = Math.min(12, H * 0.025);
     // Marges gauche / droite pour les flèches des rangées, et haut / bas
     // pour les flèches des colonnes.
-    const cellW = (W - 2 * marginX) / (cols + 2 * railFactor);
-    const cellH = (H - 2 * marginY) / (rows + 2 * railFactor);
+    // La grille peut tourner d'un quart de tour : on dimensionne les cases
+    // pour que les deux orientations tiennent dans le canvas.
+    const maxDim = Math.max(rows, cols);
+    const cellW = (W - 2 * marginX) / (maxDim + 2 * railFactor);
+    const cellH = (H - 2 * marginY) / (maxDim + 2 * railFactor);
     const cell = Math.max(14, Math.min(cellW, cellH));
     const rail = cell * railFactor;
     const boardW = cols * cell;
@@ -434,12 +446,38 @@
     return { axis: 'col', line: j, side: 1, dir: 1 };
   };
 
+  /** Transforme un point du plateau (coordonnées locales) vers le canvas. */
+  Renderer.prototype.toScreen = function (x, y) {
+    const L = this.layout;
+    if (!L) return { x: x, y: y };
+    const v = this.view || { rot: 0, scale: 1, pivotX: L.W / 2, pivotY: L.H / 2 };
+    const dx = (x - v.pivotX) * v.scale;
+    const dy = (y - v.pivotY) * v.scale;
+    const c = Math.cos(v.rot);
+    const s = Math.sin(v.rot);
+    return {
+      x: v.pivotX + dx * c - dy * s,
+      y: v.pivotY + dx * s + dy * c
+    };
+  };
+
   /** Renvoie { axis, line, side, dir } sous le pointeur, ou null. */
   Renderer.prototype.hitTestPush = function (x, y) {
     const L = this.layout;
     const sc = this.scene;
     if (!L || !sc.interactive) return null;
     if (x < 0 || y < 0 || x > L.W || y > L.H) return null;
+    // Le plateau est dessiné tourné : on ramène le pointeur dans ses
+    // coordonnées locales avant de tester les boutons.
+    const v = this.view || { rot: 0, scale: 1, pivotX: L.W / 2, pivotY: L.H / 2 };
+    const dx = x - v.pivotX;
+    const dy = y - v.pivotY;
+    const inv = -v.rot;
+    const c = Math.cos(inv);
+    const s = Math.sin(inv);
+    const sca = v.scale || 1;
+    x = v.pivotX + (dx * c - dy * s) / sca;
+    y = v.pivotY + (dx * s + dy * c) / sca;
     const reachAcross = L.rail * 0.48;
     const reachAlong = L.cell * 0.38;
 
@@ -714,14 +752,6 @@
       }
     }
 
-    // Sol du plateau : fine ligne lumineuse.
-    const fy = L.boardBottom + pad * 0.42;
-    this.roundRect(L.boardLeft, fy - 4, L.boardW, 8, 4, {
-      mode: 1, colA: COLORS.floor, alpha: 0.16, softPx: 7
-    });
-    this.roundRect(L.boardLeft + 3, fy - 1.25, L.boardW - 6, 2.5, 1.25, {
-      mode: 1, colA: COLORS.floor, alpha: 0.62
-    });
   };
 
   Renderer.prototype._drawButtons = function (now) {
@@ -963,6 +993,25 @@
 
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(this.uniforms.u_res, L.W, L.H);
+
+    // Rotation de l'ensemble du plateau. Un léger dézoom pendant le
+    // mouvement permet à la grille de tenir dans le canvas à 45°.
+    const rot = this.scene.rotation || 0;
+    const pivotX = L.W * 0.5;
+    const pivotY = L.H * 0.5;
+    const extra = L.rail * 0.95;
+    const halfW = L.boardW * 0.5 + extra;
+    const halfH = L.boardH * 0.5 + extra;
+    const ac = Math.abs(Math.cos(rot));
+    const as = Math.abs(Math.sin(rot));
+    const bboxW = 2 * (halfW * ac + halfH * as);
+    const bboxH = 2 * (halfW * as + halfH * ac);
+    const scale = Math.min(1, (L.W - 6) / bboxW, (L.H - 6) / bboxH);
+    this.view = { rot: rot, scale: scale, pivotX: pivotX, pivotY: pivotY };
+    gl.uniform2f(this.uniforms.u_pivot, pivotX, pivotY);
+    gl.uniform1f(this.uniforms.u_cos, Math.cos(rot));
+    gl.uniform1f(this.uniforms.u_sin, Math.sin(rot));
+    gl.uniform1f(this.uniforms.u_scale, scale);
 
     this._drawBoard(now);
     this._drawButtons(now);

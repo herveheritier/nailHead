@@ -91,6 +91,90 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* Orientation du plateau                                             */
+  /* ------------------------------------------------------------------ */
+
+  /** Quart de tour visuel, de 0 à 3 (sens horaire). */
+  function orientationOf(state) {
+    return (((state && state.orientation) || 0) % 4 + 4) % 4;
+  }
+
+  /**
+   * Direction de la gravité dans les coordonnées de la grille, selon
+   * l'orientation visuelle. La gravité tombe toujours vers le bas de
+   * l'écran : dans la grille, elle tourne donc avec l'orientation.
+   */
+  function gravityDir(state) {
+    const q = orientationOf(state);
+    if (q === 1) return { dr: 0, dc: 1 };
+    if (q === 2) return { dr: -1, dc: 0 };
+    if (q === 3) return { dr: 0, dc: -1 };
+    return { dr: 1, dc: 0 };
+  }
+
+  /** Coordonnées d'une case de la grille dans le repère « gravité vers le bas ». */
+  function toFrameCell(q, rows, cols, r, c) {
+    if (q === 1) return { r: c, c: rows - 1 - r };
+    if (q === 2) return { r: rows - 1 - r, c: cols - 1 - c };
+    if (q === 3) return { r: cols - 1 - c, c: r };
+    return { r: r, c: c };
+  }
+
+  /** Coordonnées de la grille à partir du repère « gravité vers le bas ». */
+  function fromFrameCell(q, rows, cols, fr, fc) {
+    if (q === 1) return { r: rows - 1 - fc, c: fr };
+    if (q === 2) return { r: rows - 1 - fr, c: cols - 1 - fc };
+    if (q === 3) return { r: fc, c: cols - 1 - fr };
+    return { r: fr, c: fc };
+  }
+
+  /** Copie de l'état dont la grille est tournée pour que la gravité soit vers le bas. */
+  function toFrameState(state) {
+    const q = orientationOf(state);
+    const { rows, cols, grid } = state;
+    const odd = q === 1 || q === 3;
+    const fRows = odd ? cols : rows;
+    const fCols = odd ? rows : cols;
+    const fgrid = createEmptyGrid(fRows, fCols);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const f = toFrameCell(q, rows, cols, r, c);
+        fgrid[f.r][f.c] = grid[r][c];
+      }
+    }
+    return {
+      grid: fgrid,
+      rows: fRows,
+      cols: fCols,
+      nextId: state.nextId,
+      seed: state.seed,
+      moves: state.moves,
+      config: state.config
+    };
+  }
+
+  /** Réécrit la grille d'origine à partir du repère « gravité vers le bas ». */
+  function fromFrameState(state, fgrid) {
+    const q = orientationOf(state);
+    const { rows, cols } = state;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const f = toFrameCell(q, rows, cols, r, c);
+        state.grid[r][c] = fgrid[f.r][f.c];
+      }
+    }
+  }
+
+  /** Indice de la colonne (dans le repère gravité) d'une case de la grille. */
+  function frameLane(state, r, c) {
+    const q = orientationOf(state);
+    if (q === 1) return state.rows - 1 - r;
+    if (q === 2) return state.cols - 1 - c;
+    if (q === 3) return r;
+    return c;
+  }
+
+  /* ------------------------------------------------------------------ */
   /* Gravité, groupes, poussées (état avec pièces objet)                 */
   /* ------------------------------------------------------------------ */
 
@@ -101,29 +185,41 @@
    */
   function gravityStep(state) {
     const { grid, rows, cols } = state;
+    const dir = gravityDir(state);
     const falling = [];
-    for (let r = 0; r < rows - 1; r++) {
+    for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (grid[r][c] !== null && grid[r + 1][c] === null) falling.push(r, c);
+        if (grid[r][c] === null) continue;
+        const nr = r + dir.dr;
+        const nc = c + dir.dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        if (grid[nr][nc] === null) falling.push(r, c, nr, nc);
       }
     }
     const moves = [];
-    for (let i = 0; i < falling.length; i += 2) {
+    for (let i = 0; i < falling.length; i += 4) {
       const r = falling[i];
       const c = falling[i + 1];
+      const nr = falling[i + 2];
+      const nc = falling[i + 3];
       const p = grid[r][c];
-      grid[r + 1][c] = p;
+      grid[nr][nc] = p;
       grid[r][c] = null;
-      moves.push({ id: p.id, type: p.type, fromR: r, toR: r + 1, c });
+      moves.push({ id: p.id, type: p.type, fromR: r, fromC: c, toR: nr, toC: nc });
     }
     return moves;
   }
 
   function isStable(state) {
     const { grid, rows, cols } = state;
-    for (let r = 0; r < rows - 1; r++) {
+    const dir = gravityDir(state);
+    for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        if (grid[r][c] !== null && grid[r + 1][c] === null) return false;
+        if (grid[r][c] === null) continue;
+        const nr = r + dir.dr;
+        const nc = c + dir.dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        if (grid[nr][nc] === null) return false;
       }
     }
     return true;
@@ -207,6 +303,26 @@
    * ensuite tomber. Un événement `spawn` est ajouté pour l'animation.
    */
   function spawnReplacements(state, columnCounts, events) {
+    const q = orientationOf(state);
+    if (q === 0) return spawnFrame(state, columnCounts, events);
+    const fs = toFrameState(state);
+    const before = events.length;
+    spawnFrame(fs, columnCounts, events);
+    state.nextId = fs.nextId;
+    fromFrameState(state, fs.grid);
+    for (let i = before; i < events.length; i++) {
+      const ev = events[i];
+      if (ev.kind !== 'spawn') continue;
+      for (const pc of ev.pieces) {
+        const canon = fromFrameCell(q, state.rows, state.cols, pc.r, pc.c);
+        pc.r = canon.r;
+        pc.c = canon.c;
+      }
+    }
+  }
+
+  /** Ajout des pièces dans le repère « gravité vers le bas ». */
+  function spawnFrame(state, columnCounts, events) {
     const cfg = state.config || {};
     const typeCount = Math.max(1, cfg.typeCount || 3);
     const rng = makeRng(spawnSeed(state));
@@ -405,8 +521,9 @@
     // haut de la grille autant de nouvelles pièces que de pièces éliminées.
     // Si ces nouvelles pièces forment malgré tout un groupe (cas rare avec
     // 3 types), ce groupe est éliminé au tour suivant.
+    const laneCount = (orientationOf(state) % 2 === 1) ? state.rows : state.cols;
     for (let round = 0; round < 100; round++) {
-      const pending = new Array(state.cols).fill(0);
+      const pending = new Array(laneCount).fill(0);
 
       for (;;) {
         settleBoard(state, events);
@@ -425,7 +542,7 @@
           basePoints += pointsForGroup(size);
           removedCount += size;
           stats.bestGroup = Math.max(stats.bestGroup, size);
-          for (const cell of group.cells) pending[cell.c] += 1;
+          for (const cell of group.cells) pending[frameLane(state, cell.r, cell.c)] += 1;
           removedGroups.push({
             type: group.type,
             size,
@@ -451,7 +568,7 @@
       }
 
       let spawned = 0;
-      for (let c = 0; c < state.cols; c++) spawned += pending[c];
+      for (let c = 0; c < pending.length; c++) spawned += pending[c];
       if (spawned === 0) break;
       spawnReplacements(state, pending, events);
       settleBoard(state, events);
@@ -663,6 +780,22 @@
     return { row: move.row, dir: move.dir, axis: move.axis || 'row' };
   }
 
+  /** Convertit un coup trouvé dans le repère gravité vers les coordonnées du plateau. */
+  function frameMoveToCanonical(search, move) {
+    const q = search.orient;
+    if (!q) return move;
+    const rows = search.canonRows;
+    const cols = search.canonCols;
+    if (move.axis === 'row') {
+      if (q === 1) return { axis: 'col', row: move.row, dir: move.dir };
+      if (q === 2) return { axis: 'row', row: rows - 1 - move.row, dir: -move.dir };
+      return { axis: 'col', row: cols - 1 - move.row, dir: -move.dir };
+    }
+    if (q === 1) return { axis: 'row', row: rows - 1 - move.row, dir: -move.dir };
+    if (q === 2) return { axis: 'col', row: cols - 1 - move.row, dir: -move.dir };
+    return { axis: 'row', row: move.row, dir: move.dir };
+  }
+
   /**
    * Prépare une recherche de solution. Le parcours est un BFS mémoïsé :
    * il trouve une suite de poussées la plus courte possible. Chaque plateau
@@ -673,10 +806,16 @@
    * search.path   : coups { row, dir, axis } jusqu'à la poussée qui élimine.
    */
   function beginSearch(state) {
-    const { rows, cols } = state;
+    const orient = orientationOf(state);
+    const work = orient === 0 ? state : toFrameState(state);
+    const rows = work.rows;
+    const cols = work.cols;
     const search = {
       rows,
       cols,
+      orient,
+      canonRows: state.rows,
+      canonCols: state.cols,
       order: moveOrder(rows, cols),
       seed: (state.seed || 0) >>> 0,
       visited: new Set(),
@@ -690,19 +829,19 @@
       immediate: false
     };
 
-    if (findGroups(state, 4).length > 0) {
+    if (findGroups(work, 4).length > 0) {
       search.status = 'solved';
       search.immediate = true;
       return search;
     }
 
-    const counts = findTypeCounts(state);
+    const counts = findTypeCounts(work);
     if (!counts.some((n) => n >= 4)) {
       search.status = 'dead';
       return search;
     }
 
-    const start = gridToBytes(state);
+    const start = gridToBytes(work);
     const startKey = bytesKey(start);
     search.visited.add(startKey);
     search.queue.push({ state: start, key: startKey });
@@ -731,6 +870,9 @@
             key = parent.prev;
           }
           path.reverse();
+          if (search.orient) {
+            for (let i = 0; i < path.length; i++) path[i] = frameMoveToCanonical(search, path[i]);
+          }
           search.path = path;
           search.firstMove = path[0];
           search.status = 'solved';
@@ -918,6 +1060,7 @@
       nextId,
       score: 0,
       moves: 0,
+      orientation: 0,
       gameOver: false,
       seed: seed === undefined ? null : seed,
       startedAt: Date.now()
@@ -985,6 +1128,7 @@
       nextId: state.nextId,
       score: 0,
       moves: 0,
+      orientation: orientationOf(state),
       gameOver: false,
       seed: state.seed
     };
