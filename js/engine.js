@@ -780,6 +780,17 @@
     return { row: move.row, dir: move.dir, axis: move.axis || 'row' };
   }
 
+  /**
+   * Clé d'un coup : son axe et la frontière échangée. Échanger les lignes
+   * k et k+1 vers le haut ou vers le bas donne donc la même clé.
+   */
+  function moveKey(move) {
+    if (!move) return '';
+    const axis = move.axis === 'col' ? 'col' : 'row';
+    const boundary = move.dir === -1 ? move.row - 1 : move.row;
+    return axis + ':' + boundary;
+  }
+
   /** Convertit un coup trouvé dans le repère gravité vers les coordonnées du plateau. */
   function frameMoveToCanonical(search, move) {
     const q = search.orient;
@@ -805,7 +816,7 @@
    * search.status : 'pending' | 'solved' | 'dead'
    * search.path   : coups { row, dir, axis } jusqu'à la poussée qui élimine.
    */
-  function beginSearch(state) {
+  function beginSearch(state, forbiddenKey) {
     const orient = orientationOf(state);
     const work = orient === 0 ? state : toFrameState(state);
     const rows = work.rows;
@@ -826,8 +837,27 @@
       status: 'pending',
       path: [],
       firstMove: null,
-      immediate: false
+      immediate: false,
+      forbidden: ''
     };
+
+    // Coup interdit au premier tour (dernier coup de l'adversaire). La clé
+    // est donnée dans le repère du plateau : on la traduit dans le repère
+    // de gravité quand le plateau est tourné.
+    if (forbiddenKey) {
+      let fk = '';
+      if (orient === 0) {
+        fk = forbiddenKey;
+      } else {
+        for (const mv of search.order) {
+          if (moveKey(frameMoveToCanonical(search, hintMove(mv))) === forbiddenKey) {
+            fk = moveKey(mv);
+            break;
+          }
+        }
+      }
+      search.forbidden = fk;
+    }
 
     if (findGroups(work, 4).length > 0) {
       search.status = 'solved';
@@ -842,9 +872,9 @@
     }
 
     const start = gridToBytes(work);
-    const startKey = bytesKey(start);
+    const startKey = bytesKey(start) + '|' + search.forbidden;
     search.visited.add(startKey);
-    search.queue.push({ state: start, key: startKey });
+    search.queue.push({ state: start, key: startKey, prev: search.forbidden });
     search.nodes = 1;
     return search;
   }
@@ -858,6 +888,10 @@
     while (search.head < search.queue.length && expanded < limit) {
       const current = search.queue[search.head++];
       for (const move of search.order) {
+        // Règle commune à tous les joueurs : rejouer le coup précédent
+        // est interdit.
+        const mk = moveKey(move);
+        if (mk === current.prev) continue;
         const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, 'mix', move.axis);
         if (!result) continue;
 
@@ -879,11 +913,11 @@
           return search;
         }
 
-        const key = bytesKey(result.state);
+        const key = bytesKey(result.state) + '|' + mk;
         if (search.visited.has(key)) continue;
         search.visited.add(key);
         search.parents.set(key, { prev: current.key, move: hintMove(move) });
-        search.queue.push({ state: result.state, key });
+        search.queue.push({ state: result.state, key, prev: mk });
         search.nodes++;
       }
       expanded++;
@@ -905,7 +939,7 @@
   function findSolution(state, options) {
     const opts = options || {};
     const maxNodes = opts.maxNodes === undefined ? Infinity : opts.maxNodes;
-    const search = beginSearch(state);
+    const search = beginSearch(state, opts.forbidden);
     if (search.status === 'pending') {
       advanceSearch(search, maxNodes === Infinity ? Number.MAX_SAFE_INTEGER : maxNodes);
     }
@@ -1120,7 +1154,7 @@
   }
 
   /** Tous les coups légaux du plateau, dans un ordre aléatoire. */
-  function legalMoves(state) {
+  function legalMoves(state, forbiddenKey) {
     const moves = [];
     for (let r = 0; r < state.rows; r++) {
       for (const d of [-1, 1]) {
@@ -1132,19 +1166,22 @@
         if (canPush(state, c, d, 'col')) moves.push({ axis: 'col', row: c, dir: d });
       }
     }
-    for (let i = moves.length - 1; i > 0; i--) {
+    const out = forbiddenKey
+      ? moves.filter(function (mv) { return moveKey(mv) !== forbiddenKey; })
+      : moves;
+    for (let i = out.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      const tmp = moves[i];
-      moves[i] = moves[j];
-      moves[j] = tmp;
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
     }
-    return moves;
+    return out;
   }
 
   /** Meilleur gain immédiat disponible sur un plateau (0 si aucun coup ne marque). */
-  function bestImmediateGain(state) {
+  function bestImmediateGain(state, forbiddenKey) {
     let best = 0;
-    for (const mv of legalMoves(state)) {
+    for (const mv of legalMoves(state, forbiddenKey)) {
       const sim = cloneForSim(state);
       const res = push(sim, mv.row, mv.dir, mv.axis);
       if (res.ok && res.turnPoints > best) best = res.turnPoints;
@@ -1160,10 +1197,10 @@
    *   gain immédiat laissé à l'adversaire ensuite (pénalisé à 55 %).
    * À égalité, le choix est aléatoire.
    */
-  function chooseMove(state, level) {
+  function chooseMove(state, level, forbiddenKey) {
     if (!state || state.gameOver) return null;
     const lvl = level === 'debutant' || level === 'expert' ? level : 'confirme';
-    const moves = legalMoves(state);
+    const moves = legalMoves(state, forbiddenKey);
     if (moves.length === 0) return null;
     if (lvl === 'debutant') return moves[0];
 
@@ -1175,7 +1212,7 @@
       if (!res.ok) continue;
       let value = res.turnPoints;
       if (lvl === 'expert') {
-        const reply = countPieces(sim) === 0 ? 0 : bestImmediateGain(sim);
+        const reply = countPieces(sim) === 0 ? 0 : bestImmediateGain(sim, moveKey(mv));
         value = res.turnPoints - 0.55 * reply;
       }
       if (value > bestScore) {
@@ -1215,6 +1252,7 @@
     findGroups,
     removeGroups,
     canPush,
+    moveKey,
     countPieces,
     findTypeCounts,
     newStats,

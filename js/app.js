@@ -95,6 +95,10 @@
   let activePlayer = 0;
   let machinePending = false;
   let machineTimer = null;
+  // Dernier coup joué, dans un mode à plusieurs joueurs : il est interdit
+  // à l'adversaire de rejouer le même échange au tour suivant, tant que
+  // ce coup n'a éliminé aucune pièce.
+  let lastMovePlayed = null;
   let machineDotTimer = null;
   const MACHINE_THINK = { debutant: 900, confirme: 1300, expert: 1700 };
   const MACHINE_PREVIEW = 1600;
@@ -206,6 +210,22 @@
   function hideToast() {
     window.clearTimeout(toastTimer);
     els.toast.classList.remove('show');
+  }
+
+  function forbiddenMove() {
+    if (gameMode === 'solo') return null;
+    return lastMovePlayed;
+  }
+
+  function forbiddenKey() {
+    const move = forbiddenMove();
+    return move ? E.moveKey(move) : '';
+  }
+
+  function isForbiddenMove(line, dir, axis) {
+    const key = forbiddenKey();
+    if (!key) return false;
+    return E.moveKey({ axis: axis || 'row', row: line, dir: dir }) === key;
   }
 
   function playSound(name, opts) {
@@ -384,7 +404,7 @@
   function refreshControls() {
     if (!renderer) return;
     if (!state) {
-      renderer.updateScene({ interactive: false, hover: null });
+      renderer.updateScene({ interactive: false, hover: null, forbid: null });
       els.hintBtn.disabled = true;
       els.rotateLeftBtn.disabled = true;
       els.rotateRightBtn.disabled = true;
@@ -404,8 +424,8 @@
           break;
         }
       }
-      canNeg[r] = E.canPush(state, r, -1, 'row');
-      canPos[r] = E.canPush(state, r, 1, 'row');
+      canNeg[r] = E.canPush(state, r, -1, 'row') && !isForbiddenMove(r, -1, 'row');
+      canPos[r] = E.canPush(state, r, 1, 'row') && !isForbiddenMove(r, 1, 'row');
     }
     const colHasPieces = new Array(cols).fill(false);
     const canColNeg = new Array(cols).fill(false);
@@ -417,8 +437,8 @@
           break;
         }
       }
-      canColNeg[c] = E.canPush(state, c, -1, 'col');
-      canColPos[c] = E.canPush(state, c, 1, 'col');
+      canColNeg[c] = E.canPush(state, c, -1, 'col') && !isForbiddenMove(c, -1, 'col');
+      canColPos[c] = E.canPush(state, c, 1, 'col') && !isForbiddenMove(c, 1, 'col');
     }
     if (!interactive) hover = null;
     renderer.updateScene({
@@ -430,7 +450,8 @@
       colHasPieces: colHasPieces,
       canColNeg: canColNeg,
       canColPos: canColPos,
-      hover: interactive ? hover : null
+      hover: interactive ? hover : null,
+      forbid: interactive ? forbiddenMove() : null
     });
     els.hintBtn.disabled = !interactive;
     els.rotateLeftBtn.disabled = !interactive;
@@ -462,7 +483,7 @@
     els.hintBtn.classList.remove('has-hint');
     refreshControls();
 
-    const search = E.beginSearch(state);
+    const search = E.beginSearch(state, forbiddenKey());
 
     function step(budget) {
       if (token !== analysisToken) return;
@@ -826,6 +847,13 @@
       return;
     }
 
+    // Le coup n'est interdit à l'adversaire que s'il n'a éliminé aucune pièce.
+    if (gameMode !== 'solo') {
+      lastMovePlayed = res.groupsCleared > 0
+        ? null
+        : { axis: axis === 'col' ? 'col' : 'row', row: line, dir: dir };
+    }
+
     animating = true;
     refreshControls();
     const busyText = axis === 'col'
@@ -964,7 +992,7 @@
       }
       stopDots();
       setStatus(base + '…', 'analyzing');
-      const move = E.chooseMove(state, level);
+      const move = E.chooseMove(state, level, forbiddenKey());
       if (!valid()) {
         machinePending = false;
         return;
@@ -1083,6 +1111,7 @@
     bestGroup = 0;
     maxChain = 1;
     lastMove = null;
+    lastMovePlayed = null;
     clearedBonusGiven = false;
 
     renderer.clearParticles();
@@ -1135,7 +1164,9 @@
     if (!hit) return;
 
     const hitAxis = hit.axis || 'row';
-    if (!E.canPush(state, hit.line, hit.dir, hitAxis)) {
+    const isEmpty = !E.canPush(state, hit.line, hit.dir, hitAxis);
+    const isForbidden = !isEmpty && isForbiddenMove(hit.line, hit.dir, hitAxis);
+    if (isEmpty || isForbidden) {
       const start = performance.now();
       renderer.updateScene({ shake: { axis: hitAxis, line: hit.line, dir: hit.dir, side: hit.side, slot: hit.slot, start: start } });
       window.setTimeout(function () {
@@ -1145,8 +1176,10 @@
       }, 380);
       playSound('blocked');
       showToast(
-        (hitAxis === 'col' ? 'Ces deux colonnes' : 'Ces deux lignes') +
-        ' sont vides : il n’y a rien à échanger.',
+        isForbidden
+          ? 'Coup interdit : le dernier coup de l’adversaire n’a éliminé aucune pièce.'
+          : (hitAxis === 'col' ? 'Ces deux colonnes' : 'Ces deux lignes') +
+            ' sont vides : il n’y a rien à échanger.',
         2800
       );
       return;
