@@ -79,6 +79,7 @@
     settingsPreview: document.getElementById('settingsPreview'),
     settingsError: document.getElementById('settingsError'),
     settingsApply: document.getElementById('settingsApply'),
+    bgAnim: document.getElementById('setBgAnim'),
     typesHint: document.getElementById('typesHint'),
     legendItems: []
   };
@@ -1269,6 +1270,7 @@
       const input = $(f.id);
       if (input) input.value = String(config[f.key]);
     }
+    if (els.bgAnim && window.BG) els.bgAnim.checked = window.BG.isEnabled();
     handleSettingsChange();
     openModal('settingsModal');
   }
@@ -1446,6 +1448,16 @@
     els.newBtn.addEventListener('click', function () {
       if (renderer) openModal('modeModal');
     });
+    if (els.modeBadge) {
+      els.modeBadge.addEventListener('click', function () {
+        if (renderer) openModal('modeModal');
+      });
+    }
+    if (els.bgAnim) {
+      els.bgAnim.addEventListener('change', function () {
+        if (window.BG) window.BG.setEnabled(els.bgAnim.checked);
+      });
+    }
     const modeChoices = document.querySelectorAll('.mode-choice[data-mode]');
     for (const btn of modeChoices) {
       btn.addEventListener('click', function () {
