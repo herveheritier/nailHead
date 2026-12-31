@@ -51,6 +51,7 @@ Les réglages sont mémorisés pour la prochaine visite.
 index.html          structure de la page et fenêtres (règles, paramètres, fin de partie)
 styles.css          mise en page responsive, animations d'interface
 js/engine.js        moteur : gravité, poussées, groupes, score, solveur, génération
+js/sound.js         bruitages synthétisés en Web Audio (aucun fichier audio externe)
 js/renderer.js      rendu WebGL : shader de formes SDF, plateau, gemmes, particules
 js/app.js           interface : boucle de jeu, animations, indices, réglages
 ```
@@ -62,6 +63,7 @@ js/app.js           interface : boucle de jeu, animations, indices, réglages
 - **Mise en évidence** : avant chaque élimination, une phase d'observation agrandit et illumine les pièces du groupe (halo, doubles contours) tout en assombrissant les autres pièces. La durée est réduite si le système demande moins d'animations.
 - **Fin de partie** : un parcours en largeur mémoïsé explore les plateaux stables accessibles par échanges sans élimination. Il s'arrête dès qu'un échange mène à un groupe et donne la suite de coups la plus courte. La recherche est découpée en petits blocs pour ne pas bloquer l'interface ; elle est exacte et sans limite de profondeur. `deadAction(state)` décide de la suite : plateau vide = victoire, sinon défaite. La fenêtre de fin distingue victoire et défaite.
 - **Génération** : toutes les cases sont remplies. Le plateau est stable, sans groupe déjà formé, et possède au moins un coup éliminatoire immédiat : trois pièces identiques sont alignées dans la rangée 2 (colonnes 2 à 4) et une quatrième est dans la rangée 4 (colonne 3) ; échanger les rangées 3 et 4 (monter la rangée 4 ou descendre la rangée 3) amène la quatrième pièce juste sous les trois autres et forme un groupe de 4. Le reste est rempli sans jamais créer de groupe de 4 ; le remplissage revient en arrière quand aucun type ne convient à une case.
+- **Bruitages** : échange, chute, arrivée de pièces, élimination (arpège plus aigu avec la chaîne), plateau vidé, indice, rotation, échange impossible, victoire et défaite sont synthétisés à la volée avec Web Audio. Le bouton haut-parleur coupe ou réactive les sons ; le choix est gardé dans le stockage local.
 - **Accessibilité** : navigation au clavier dans les fenêtres et les boutons, fermeture par `Échap`, textes de remplacement sur le canvas, animations réduites si le système le demande.
 
 Aucune dépendance n'est nécessaire pour jouer.

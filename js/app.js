@@ -6,6 +6,7 @@
 
   const E = window.CascadeEngine;
   const R = window.CascadeRenderer;
+  const S = window.CascadeSound;
 
   if (!E || !R) {
     console.error('Cascade : moteur ou rendu introuvable.');
@@ -53,6 +54,7 @@
     rotateLeftBtn: document.getElementById('rotateLeftBtn'),
     rotateRightBtn: document.getElementById('rotateRightBtn'),
     rulesBtn: document.getElementById('rulesBtn'),
+    soundBtn: document.getElementById('soundBtn'),
     settingsBtn: document.getElementById('settingsBtn'),
     newBtn: document.getElementById('newBtn'),
     brandLink: document.getElementById('brandLink'),
@@ -204,6 +206,19 @@
   function hideToast() {
     window.clearTimeout(toastTimer);
     els.toast.classList.remove('show');
+  }
+
+  function playSound(name, opts) {
+    if (!S) return;
+    try { S.play(name, opts); } catch (err) { /* son ignoré */ }
+  }
+
+  function updateSoundUI() {
+    if (!els.soundBtn) return;
+    const on = S ? S.isEnabled() : false;
+    els.soundBtn.classList.toggle('is-muted', !on);
+    els.soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    els.soundBtn.title = on ? 'Couper les sons' : 'Activer les sons';
   }
 
   /* ------------------------------------------------------------------ */
@@ -511,6 +526,7 @@
       shake: null
     });
     els.hintBtn.classList.add('has-hint');
+    playSound('hint');
     const axis = move.axis || 'row';
     const b = move.dir === 1 ? move.row : move.row - 1;
     setStatus(
@@ -558,6 +574,7 @@
 
     const pieces = E.countPieces(state);
     const victory = outcome === 'victory' || (outcome !== 'defeat' && pieces === 0);
+    playSound(victory ? 'victory' : 'defeat');
     if (gameMode === 'solo') {
       els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Défaite';
       els.gameOverTitle.textContent = victory ? 'Plus une seule pièce !' : 'Plus aucun alignement possible';
@@ -655,6 +672,7 @@
     const k_pace = pace || 1;
 
     if (ev.kind === 'spawn') {
+      playSound('spawn');
       // Nouvelles pièces ajoutées après une élimination : elles surgissent
       // en haut de la grille avec un halo, avant de tomber si elles n'ont
       // pas d'appui.
@@ -683,6 +701,7 @@
     }
 
     if (ev.kind === 'swap') {
+      playSound('swap');
       // Les pièces des deux rangées (ou colonnes) voisines glissent d'une
       // ligne dans l'autre.
       const colAxis = ev.axis === 'col';
@@ -704,6 +723,7 @@
     }
 
     if (ev.kind === 'fall') {
+      playSound('fall');
       const items = [];
       for (const m of ev.moves) {
         const p = visual.get(m.id);
@@ -761,6 +781,7 @@
         for (const p of others) p.alpha = 1;
       }
 
+      playSound('remove', { chain: ev.chain || 1, size: cells.length, groups: ev.groups.length });
       renderer.spawnBurst(cells);
       displayScore += ev.points;
       if (gameMode !== 'solo') playerScores[activePlayer] += ev.points;
@@ -829,6 +850,7 @@
     if (E.countPieces(state) === 0 && !clearedBonusGiven) {
       clearedBonusGiven = true;
       bonus = 500;
+      playSound('bonus');
       state.score += bonus;
       displayScore += bonus;
       if (gameMode !== 'solo') playerScores[activePlayer] += bonus;
@@ -997,6 +1019,7 @@
 
   function rotateBoard(direction) {
     if (!renderer || !isInteractive()) return;
+    playSound('rotate', { dir: direction });
     const startAngle = renderer.scene.rotation || 0;
     const delta = direction * Math.PI / 2;
     const target = startAngle + delta;
@@ -1120,6 +1143,7 @@
           renderer.updateScene({ shake: null });
         }
       }, 380);
+      playSound('blocked');
       showToast(
         (hitAxis === 'col' ? 'Ces deux colonnes' : 'Ces deux lignes') +
         ' sont vides : il n’y a rien à échanger.',
@@ -1406,6 +1430,19 @@
       if (renderer) startNewGame(config);
     });
     els.rulesBtn.addEventListener('click', function () { openModal('rulesModal'); });
+    if (els.soundBtn) {
+      els.soundBtn.addEventListener('click', function () {
+        if (!S) {
+          showToast('Les sons ne sont pas disponibles dans ce navigateur.', 2200);
+          return;
+        }
+        const next = !S.isEnabled();
+        S.setEnabled(next);
+        updateSoundUI();
+        if (next) playSound('hint');
+      });
+      updateSoundUI();
+    }
     els.settingsBtn.addEventListener('click', openSettings);
     els.overlaySettings.addEventListener('click', openSettings);
 
