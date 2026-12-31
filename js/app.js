@@ -198,9 +198,10 @@
     else els.statusPill.classList.add('is-idle');
   }
 
-  function showToast(text, ms) {
+  function showToast(text, ms, center) {
     window.clearTimeout(toastTimer);
     els.toast.textContent = text;
+    els.toast.classList.toggle('is-center', Boolean(center));
     els.toast.classList.add('show');
     toastTimer = window.setTimeout(function () {
       els.toast.classList.remove('show');
@@ -1180,7 +1181,8 @@
           ? 'Coup interdit : le dernier coup de l’adversaire n’a éliminé aucune pièce.'
           : (hitAxis === 'col' ? 'Ces deux colonnes' : 'Ces deux lignes') +
             ' sont vides : il n’y a rien à échanger.',
-        2800
+        2800,
+        isForbidden
       );
       return;
     }

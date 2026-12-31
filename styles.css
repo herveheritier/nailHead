@@ -544,6 +544,28 @@ input {
   transform: translate(-50%, 0);
 }
 
+/* Message affiché au centre du plateau, par-dessus tout le reste. */
+.toast.is-center {
+  top: 50%;
+  bottom: auto;
+  z-index: 1000;
+  max-width: calc(100% - 36px);
+  padding: 14px 22px;
+  border-radius: 18px;
+  border-color: rgba(255, 120, 110, .55);
+  background: rgba(18, 8, 14, .96);
+  color: #ffd9d4;
+  font-size: .92rem;
+  line-height: 1.35;
+  white-space: normal;
+  transform: translate(-50%, calc(-50% + 8px));
+  box-shadow: 0 18px 46px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 120, 110, .18);
+}
+
+.toast.is-center.show {
+  transform: translate(-50%, -50%);
+}
+
 .board-footer {
   display: flex;
   align-items: center;
