@@ -585,6 +585,98 @@ input {
   transform: translate(-50%, -50%);
 }
 
+/* Rembobinage du coup joué (mode Entraînement) : horloge transparente
+   au centre de la grille, aiguilles qui tournent à l'envers. */
+.rewind-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .26s ease;
+}
+
+.rewind-overlay.show {
+  opacity: 1;
+}
+
+.rewind-clock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.rewind-clock svg {
+  width: clamp(96px, 22vmin, 170px);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 0 18px rgba(120, 200, 255, .5));
+}
+
+.rewind-ring {
+  fill: rgba(8, 16, 36, .34);
+  stroke: rgba(190, 225, 255, .55);
+  stroke-width: 3;
+}
+
+.rewind-arc {
+  fill: none;
+  stroke: rgba(255, 196, 100, .9);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 40 260;
+  transform-box: view-box;
+  transform-origin: 60px 60px;
+  animation: rewindSpin 1.1s linear infinite;
+}
+
+.rewind-ticks line {
+  stroke: rgba(220, 236, 255, .72);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.rewind-hands {
+  transform-box: view-box;
+  transform-origin: 60px 60px;
+  animation: rewindSpin 1.9s linear infinite;
+}
+
+.rewind-hand-hour {
+  stroke: #dbe9ff;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.rewind-hand-min {
+  stroke: #ffd48a;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.rewind-pin {
+  fill: #dbe9ff;
+}
+
+.rewind-label {
+  color: #ffe6bb;
+  font-size: .78rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .75);
+}
+
+@keyframes rewindSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
 /* Panneau de revue : sous le plateau, dans le flux de la page. */
 .review-bar {
   display: flex;

@@ -152,6 +152,15 @@
       tone({ type: 'sine', f0: 1174.66, dur: 0.2, vol: 0.1, at: t + 0.09 });
     },
 
+    // Rembobinage : souffle qui descend et petits tics d'horloge.
+    rewind: function () {
+      const t = ctx.currentTime;
+      noiseSweep({ f0: 1700, f1: 380, dur: 0.7, vol: 0.13, q: 1.2, at: t });
+      for (let i = 0; i < 6; i++) {
+        tone({ type: 'square', f0: 240 - i * 12, dur: 0.05, vol: 0.035, at: t + i * 0.3 });
+      }
+    },
+
     // Échange impossible : bref bourdonnement grave.
     blocked: function () {
       const t = ctx.currentTime;

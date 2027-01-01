@@ -70,6 +70,7 @@
     boardFooter: document.getElementById('boardFooter'),
     historyPrev: document.getElementById('historyPrev'),
     historyNext: document.getElementById('historyNext'),
+    rewindOverlay: document.getElementById('rewindOverlay'),
     statusPill: document.getElementById('statusPill'),
     statusText: document.getElementById('statusText'),
     gameOver: document.getElementById('gameOver'),
@@ -141,6 +142,7 @@
   let reviewNav = null;
   let reviewing = false;
   let pendingReview = null;
+  let rewindHideTimer = null;
   // Historique des coups en mode Entraînement : un instantané après chaque
   // coup, le premier élément étant le plateau de départ.
   let moveHistory = [];
@@ -232,6 +234,27 @@
   function hideToast() {
     window.clearTimeout(toastTimer);
     els.toast.classList.remove('show');
+  }
+
+  function hideRewindOverlay() {
+    if (rewindHideTimer !== null) {
+      window.clearTimeout(rewindHideTimer);
+      rewindHideTimer = null;
+    }
+    if (!els.rewindOverlay) return;
+    els.rewindOverlay.classList.remove('show');
+    els.rewindOverlay.classList.add('hidden');
+  }
+
+  // L'horloge s'efface en douceur à la fin du rembobinage.
+  function endRewindOverlay() {
+    if (!els.rewindOverlay) return;
+    els.rewindOverlay.classList.remove('show');
+    if (rewindHideTimer !== null) window.clearTimeout(rewindHideTimer);
+    rewindHideTimer = window.setTimeout(function () {
+      rewindHideTimer = null;
+      if (els.rewindOverlay) els.rewindOverlay.classList.add('hidden');
+    }, 300);
   }
 
   function isSoloMode() {
@@ -755,6 +778,7 @@
     }
     reviewToken += 1;
     pendingReview = null;
+    hideRewindOverlay();
     endReviewVisual();
   }
 
@@ -808,14 +832,8 @@
     }
 
     const move = result.move;
-    const axis = move.axis || 'row';
-    const b = move.dir === 1 ? move.row : move.row - 1;
-    const text = 'Meilleur coup : échangez ' +
-      (axis === 'col' ? 'les colonnes ' : 'les lignes ') +
-      (b + 1) + ' et ' + (b + 2) + '.';
-    setStatus(text, 'hint');
-    showToast(text, 2600, true);
-    playReviewMove(reviewState, move, token, myEpoch, meta);
+    setStatus('Un meilleur coup existe. Il va être montré.', 'hint');
+    playReviewMove(reviewState, move, played, token, myEpoch, meta);
   }
 
   // Étapes du meilleur coup : chaque étape est un plateau complet,
@@ -892,7 +910,7 @@
   // coup : chaque étape rejoue l'animation et le son du moteur.
   // (le coup est choisi par findBestReviewMove : il rapporte plus de points
   // que celui du joueur)
-  async function playReviewMove(reviewState, move, token, myEpoch, meta) {
+  async function playReviewMove(reviewState, move, played, token, myEpoch, meta) {
     if (!renderer || !reviewState) return;
     const plan = buildReviewFrames(reviewState, move);
     if (!plan) return;
@@ -923,6 +941,8 @@
       session.closed = true;
       session.busy = false;
       runId += 1;
+      hideRewindOverlay();
+      hideToast();
       if (els.reviewBar) els.reviewBar.classList.add('hidden');
       if (els.statusPill) els.statusPill.classList.remove('hidden');
       if (renderer) renderer.updateScene({ hint: null, hover: null, shake: null });
@@ -932,10 +952,12 @@
     function restoreReal() {
       visual = realVisual;
       for (const p of realVisual.values()) { p.alpha = 1; p.scale = 1; p.reveal = 0; }
+      if (state) displayScore = state.score;
       teardown();
       if (renderer) {
         renderer.clearParticles();
         renderer.setPieces(visual);
+        if (state) updateScoreUI(false);
         refreshControls();
       }
     }
@@ -993,50 +1015,28 @@
       if (wasAlive) setStatus(bestText, 'hint');
     }
 
-    // Conserve le meilleur coup : il remplace votre coup dans la partie.
-    function keepBest() {
-      if (session.busy || !alive()) return;
-      const sim = snapshotState(reviewState);
-      const res = E.push(sim, move.row, move.dir, move.axis);
-      if (!res.ok) return;
-      let bonus = 0;
-      if (E.countPieces(sim) === 0 && !clearedBonusGiven) {
-        clearedBonusGiven = true;
-        bonus = 500;
-        sim.score += bonus;
-        playSound('bonus');
-      }
-      state = sim;
-      displayScore = state.score;
-      lastMove = { points: res.turnPoints + bonus, chain: res.lastChain || 0, groups: res.groupsCleared };
-      maxChain = Math.max(maxChain, res.lastChain || 1);
-      bestGroup = Math.max(bestGroup, res.bestGroup || 0);
-      replaceLastMoveHistory();
-      if (els.fxLayer) els.fxLayer.innerHTML = '';
-      currentHint = null;
-      els.hintBtn.classList.remove('has-hint');
-      visual = buildVisualFromState(state);
-      renderer.clearParticles();
-      renderer.setPieces(visual);
-      teardown();
-      updateScoreUI(false);
-      updatePiecesCount();
-      updateLegend();
-      refreshControls();
-      if (bonus > 0) {
-        const L = renderer.layout;
-        if (L) {
-          const bonusPos = renderer.toScreen(L.boardLeft + L.boardW / 2, L.boardTop + L.boardH * 0.42);
-          spawnScorePopup(bonusPos.x, bonusPos.y, '+500', 'Plateau vidé', 'is-bonus');
-        }
-      }
-      showToast('Meilleur coup conservé.', 1800);
-      analyzeState(false);
+    // Si le plateau affiché n'est plus celui d'avant le coup (des étapes du
+    // meilleur coup ont été parcourues), on rembobine jusqu'à ce plateau.
+    async function rewindToStartIfNeeded() {
+      if (session.index <= 0) return true;
+      const run = ++runId;
+      session.busy = true;
+      updateReviewBar();
+      setStatus('Retour avant votre coup…', 'hint');
+      renderer.updateScene({ hint: null, hover: null, shake: null });
+      const ok = await rewindPlayedMove();
+      if (run !== runId || !alive() || !ok) return false;
+      endRewindOverlay();
+      hideToast();
+      session.index = 0;
+      session.busy = false;
+      updateReviewBar();
+      return alive();
     }
 
-    // Revenir à la situation avant votre coup : votre coup est annulé.
-    function undoMove() {
-      if (session.busy || !alive()) return;
+    // Remet l'état de jeu juste avant le coup du joueur (le coup est retiré
+    // de l'historique), sans rien animer.
+    function restoreBeforeMove() {
       const m = meta || {};
       state = snapshotState(reviewState);
       state.gameOver = false;
@@ -1045,10 +1045,10 @@
       bestGroup = m.bestGroup != null ? m.bestGroup : bestGroup;
       clearedBonusGiven = !!m.clearedBonusGiven;
       newRecordThisGame = !!m.newRecordThisGame;
-      displayScore = state.score;
       if (m.forbiddenMoves) forbiddenMoves = m.forbiddenMoves.slice();
       if (m.playerScores) playerScores = m.playerScores.slice();
       if (m.activePlayer != null) activePlayer = m.activePlayer;
+      displayScore = state.score;
       dropLastMoveHistory();
       if (els.fxLayer) els.fxLayer.innerHTML = '';
       currentHint = null;
@@ -1062,6 +1062,62 @@
       updateLegend();
       refreshControls();
       setTurnStatus();
+    }
+
+    // Montre le coup qui va être joué (surbrillance des deux lignes ou
+    // colonnes), laisse un temps pour le voir, puis le joue pour de vrai.
+    async function playChosenMove(chosen, skipReview) {
+      const ax = chosen.axis || 'row';
+      const b = chosen.dir === 1 ? chosen.row : chosen.row - 1;
+      animating = true;
+      refreshControls();
+      setStatus(
+        'Échange des ' + (ax === 'col' ? 'colonnes ' : 'lignes ') +
+        (b + 1) + ' et ' + (b + 2) + '.',
+        'hint'
+      );
+      renderer.updateScene({
+        hint: { line: chosen.row, dir: chosen.dir, axis: ax, start: performance.now(), preview: true },
+        hover: null,
+        shake: null
+      });
+      playSound('hint');
+      await waitMs(reducedMotion ? 250 : 900);
+      if (myEpoch !== epoch || token !== reviewToken || gameOver) {
+        animating = false;
+        refreshControls();
+        return;
+      }
+      renderer.updateScene({ hint: null });
+      animating = false;
+      performPush(chosen.row, chosen.dir, ax, 1, skipReview);
+    }
+
+    // Conserve le meilleur coup : le coup du joueur est rembobiné, puis le
+    // meilleur coup est joué pour de vrai, avec ses animations.
+    async function keepBest() {
+      if (session.busy || !alive()) return;
+      const ready = await rewindToStartIfNeeded();
+      if (!ready) return;
+      restoreBeforeMove();
+      playChosenMove(move, false);
+    }
+
+    // Rester sur mon coup : le coup du joueur est joué pour de vrai.
+    async function stayOnMove() {
+      if (session.busy || !alive()) return;
+      const ready = await rewindToStartIfNeeded();
+      if (!ready) return;
+      restoreBeforeMove();
+      if (played) playChosenMove(played, true);
+    }
+
+    // Revenir à la situation avant votre coup : votre coup est annulé.
+    async function undoMove() {
+      if (session.busy || !alive()) return;
+      const ready = await rewindToStartIfNeeded();
+      if (!ready) return;
+      restoreBeforeMove();
       showToast('Retour avant votre coup.', 1800);
     }
 
@@ -1121,20 +1177,101 @@
     reviewNav = {
       prev: function () { backward(); },
       next: function () { forward(); },
-      stay: closeReview,
+      stay: stayOnMove,
       keepBest: keepBest,
       undo: undoMove
     };
 
-    // Retour en arrière : le plateau actuel s'efface.
-    setStatus('Retour avant votre coup…', 'hint');
-    const outItems = Array.from(realVisual.values());
-    await tween(MOTION.remove * 0.6, function (t) {
-      for (const p of outItems) p.alpha = 1 - t;
-    });
+    // Rembobinage : le coup joué est annulé à l'écran, dans le sens inverse,
+    // pendant qu'une horloge tourne à l'envers au centre de la grille.
+    async function rewindPlayedMove() {
+      const startMap = new Map();
+      for (const entry of visual) {
+        const p = entry[1];
+        startMap.set(entry[0], { type: p.type, r: p.r, c: p.c });
+      }
+      const endMap = frames[0].map;
+      const rw = new Map();
+      const toMove = [];
+      const toAppear = [];
+      const toVanish = [];
+      for (const entry of endMap) {
+        const id = entry[0];
+        const target = entry[1];
+        const src = startMap.get(id);
+        if (src) {
+          const p = { type: target.type, r: src.r, c: src.c, scale: 1, alpha: 1, reveal: 0 };
+          rw.set(id, p);
+          toMove.push({ p: p, fromR: src.r, fromC: src.c, toR: target.r, toC: target.c });
+        } else {
+          // Pièce éliminée par votre coup : elle réapparaît à sa place.
+          const p = { type: target.type, r: target.r, c: target.c, scale: 0.4, alpha: 0, reveal: 0 };
+          rw.set(id, p);
+          toAppear.push(p);
+        }
+      }
+      for (const entry of startMap) {
+        if (endMap.has(entry[0])) continue;
+        // Pièce arrivée après votre coup : elle s'efface.
+        const src = entry[1];
+        const p = { type: src.type, r: src.r, c: src.c, scale: 1, alpha: 1, reveal: 0 };
+        rw.set(entry[0], p);
+        toVanish.push(p);
+      }
+      visual = rw;
+      renderer.setPieces(visual);
+
+      if (els.rewindOverlay) {
+        els.rewindOverlay.classList.remove('hidden');
+        void els.rewindOverlay.offsetWidth;
+        els.rewindOverlay.classList.add('show');
+      }
+      playSound('rewind');
+
+      const fromScore = displayScore;
+      const toScore = reviewState.score;
+      const duration = reducedMotion ? 280 : 2400;
+      const ok = await tween(duration, function (t) {
+        const k = easeInOutQuad(t);
+        for (const it of toMove) {
+          it.p.r = it.fromR + (it.toR - it.fromR) * k;
+          it.p.c = it.fromC + (it.toC - it.fromC) * k;
+        }
+        for (const p of toAppear) {
+          p.alpha = k;
+          p.scale = 0.4 + 0.6 * k;
+        }
+        for (const p of toVanish) {
+          p.alpha = 1 - k;
+          p.scale = 1 - 0.5 * k;
+        }
+        if (toScore !== fromScore && els.scoreValue) {
+          displayScore = Math.round(fromScore + (toScore - fromScore) * k);
+          els.scoreValue.textContent = formatNumber(displayScore);
+        }
+      });
+      if (!ok) { hideRewindOverlay(); return false; }
+      visual = frameVisual(0);
+      renderer.setPieces(visual);
+      displayScore = toScore;
+      if (els.scoreValue) els.scoreValue.textContent = formatNumber(displayScore);
+      return true;
+    }
+
+    // 1) Annonce : un meilleur coup existe et il va être montré.
+    const announce = 'Un meilleur coup existe. Il va être montré.';
+    setStatus(announce, 'hint');
+    showToast(announce, reducedMotion ? 1000 : 2000, true);
+    await waitMs(reducedMotion ? 1000 : 2000);
     if (!alive()) { endReviewVisual(); return; }
-    visual = frameVisual(0);
-    renderer.setPieces(visual);
+    hideToast();
+
+    // 2) Rembobinage : votre coup est annulé à l'écran.
+    setStatus('Retour avant votre coup…', 'hint');
+    const rewound = await rewindPlayedMove();
+    if (!alive()) { endReviewVisual(); return; }
+    if (!rewound) return;
+    endRewindOverlay();
     setStatus(frames[0].text, 'hint');
     setActionHint(0);
     updateReviewBar();
@@ -1255,6 +1392,12 @@
         }
       }
       window.requestAnimationFrame(frame);
+    });
+  }
+
+  function waitMs(ms) {
+    return new Promise(function (resolve) {
+      window.setTimeout(resolve, ms);
     });
   }
 
@@ -1424,7 +1567,7 @@
     return true;
   }
 
-  async function performPush(line, dir, axis, pace) {
+  async function performPush(line, dir, axis, pace, skipReview) {
     if (!isInteractive()) return;
     const myEpoch = epoch;
 
@@ -1520,7 +1663,7 @@
     updatePiecesCount();
     updateLegend();
     refreshControls();
-    pendingReview = reviewBefore ? { state: reviewBefore, played: playedMove, meta: reviewMeta } : null;
+    pendingReview = (reviewBefore && !skipReview) ? { state: reviewBefore, played: playedMove, meta: reviewMeta } : null;
     analyzeState(false, true);
   }
 
