@@ -466,7 +466,11 @@
   Renderer.prototype.hitTestPush = function (x, y) {
     const L = this.layout;
     const sc = this.scene;
-    if (!L || !sc.interactive) return null;
+    if (!L) return null;
+    // Hors interaction, seul le bouton en surbrillance d'une revue reste
+    // cliquable.
+    const previewHint = (!sc.interactive && sc.hint && sc.hint.preview) ? sc.hint : null;
+    if (!sc.interactive && !previewHint) return null;
     if (x < 0 || y < 0 || x > L.W || y > L.H) return null;
     // Le plateau est dessiné tourné : on ramène le pointeur dans ses
     // coordonnées locales avant de tester les boutons.
@@ -494,9 +498,17 @@
         if (d <= reachAlong && d < bestD) { bestD = d; bestK = k; }
       }
       if (bestK >= 0) {
-        const hit = this._rowPush(L, bestK);
-        hit.slot = rowSlot;
-        return hit;
+        if (previewHint) {
+          const pax = previewHint.axis || 'row';
+          const phb = previewHint.dir === 1 ? previewHint.line : previewHint.line - 1;
+          if (pax === 'row' && bestK === phb) {
+            return { axis: 'row', line: previewHint.line, dir: previewHint.dir, side: rowSlot };
+          }
+        } else {
+          const hit = this._rowPush(L, bestK);
+          hit.slot = rowSlot;
+          return hit;
+        }
       }
     }
     // Boutons entre deux colonnes : pastilles horizontales en haut et en bas.
@@ -511,9 +523,17 @@
         if (d <= reachAlong && d < bestD) { bestD = d; bestJ = j; }
       }
       if (bestJ >= 0) {
-        const hit = this._colPush(L, bestJ);
-        hit.slot = colSlot;
-        return hit;
+        if (previewHint) {
+          const pax = previewHint.axis || 'row';
+          const phb = previewHint.dir === 1 ? previewHint.line : previewHint.line - 1;
+          if (pax === 'col' && bestJ === phb) {
+            return { axis: 'col', line: previewHint.line, dir: previewHint.dir, side: colSlot };
+          }
+        } else {
+          const hit = this._colPush(L, bestJ);
+          hit.slot = colSlot;
+          return hit;
+        }
       }
     }
     return null;
