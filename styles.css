@@ -98,10 +98,12 @@ input {
 /* ------------------------------------------------------------------ */
 
 .topbar {
+  position: relative;
   width: 100%;
   max-width: 1320px;
   margin: 0 auto;
-  padding: 22px 24px 8px;
+  /* Réserve la place des 4 boutons de contrôle à droite du contenu. */
+  padding: 22px calc(30px + (var(--help-btn-size, 40px) + 8px) * 3 + var(--help-btn-size, 40px)) 8px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -710,7 +712,7 @@ input {
 .btn-gear,
 .btn-new,
 .btn-sound {
-  position: fixed;
+  position: absolute;
   top: 16px;
   right: 16px;
   z-index: 40;
@@ -764,6 +766,10 @@ input {
 }
 
 @media (max-width: 720px) {
+  .topbar {
+    padding-right: 14px;
+  }
+
   .btn-help,
   .btn-gear,
   .btn-new,
