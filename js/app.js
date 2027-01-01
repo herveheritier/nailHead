@@ -60,6 +60,7 @@
     brandLink: document.getElementById('brandLink'),
     legend: document.getElementById('legend'),
     reviewBar: document.getElementById('reviewBar'),
+    reviewCompare: document.getElementById('reviewCompare'),
     reviewKeep: document.getElementById('reviewKeep'),
     reviewStay: document.getElementById('reviewStay'),
     reviewUndo: document.getElementById('reviewUndo'),
@@ -577,7 +578,7 @@
         if (afterMove && gameMode === 'training' && pendingReview && !gameOver) {
           const review = pendingReview;
           pendingReview = null;
-          runTrainingReview(review.state, review.played, review.meta);
+          runTrainingReview(review.state, review.played, review.meta, review.points);
         } else if (wantHint && currentHint) {
           showHint(currentHint);
         } else if (!gameOver) {
@@ -896,22 +897,29 @@
     endReviewVisual();
   }
 
-  // Points rapportés par un coup joué depuis le plateau d'avant coup
-  // (bonus de 500 inclus si le plateau est vidé).
+  // Points rapportés par un coup joué depuis le plateau d'avant coup : le
+  // gain réel de score, bonus de 500 compris si le plateau est vidé.
   function scoreReviewMove(reviewState, mv, meta) {
     const sim = snapshotState(reviewState);
+    const before = sim.score;
     const res = E.push(sim, mv.row, mv.dir, mv.axis);
     if (!res.ok) return null;
-    let points = res.turnPoints;
+    let points = sim.score - before;
     if (E.countPieces(sim) === 0 && !(meta && meta.clearedBonusGiven)) points += 500;
     return { move: mv, points: points };
   }
 
-  // Meilleur coup : celui qui rapporte strictement plus de points que le coup
-  // joué. S'il n'y en a aucun, le coup du joueur est déjà le meilleur.
-  function findBestReviewMove(reviewState, played, meta) {
-    const playedScore = scoreReviewMove(reviewState, played, meta);
-    const playedPoints = playedScore ? playedScore.points : 0;
+  // Meilleur coup : un coup qui rapporte strictement plus de points que le
+  // coup joué. Un coup de même score ne compte pas comme meilleur. Les points
+  // du coup joué viennent du coup réel quand ils sont fournis.
+  function findBestReviewMove(reviewState, played, meta, playedPointsActual) {
+    let playedPoints = 0;
+    if (playedPointsActual != null) {
+      playedPoints = playedPointsActual;
+    } else {
+      const playedScore = scoreReviewMove(reviewState, played, meta);
+      playedPoints = playedScore ? playedScore.points : 0;
+    }
     let best = null;
     for (const mv of E.legalMoves(reviewState, [])) {
       const scored = scoreReviewMove(reviewState, mv, meta);
@@ -926,13 +934,13 @@
     };
   }
 
-  function runTrainingReview(reviewState, played, meta) {
+  function runTrainingReview(reviewState, played, meta, playedPoints) {
     cancelReview();
     const token = ++reviewToken;
     const myEpoch = epoch;
     setStatus('Analyse du meilleur coup…', 'analyzing');
 
-    const result = findBestReviewMove(reviewState, played, meta);
+    const result = findBestReviewMove(reviewState, played, meta, playedPoints);
     if (token !== reviewToken || myEpoch !== epoch || gameOver) return;
 
     if (!result.move) {
@@ -947,7 +955,7 @@
 
     const move = result.move;
     setStatus('Un meilleur coup existe. Il va être montré.', 'hint');
-    playReviewMove(reviewState, move, played, token, myEpoch, meta);
+    playReviewMove(reviewState, move, played, token, myEpoch, meta, result);
   }
 
   // Étapes du meilleur coup : chaque étape est un plateau complet,
@@ -1025,12 +1033,14 @@
   // Les trois choix s'affichent ensuite.
   // (le coup est choisi par findBestReviewMove : il rapporte plus de points
   // que celui du joueur)
-  async function playReviewMove(reviewState, move, played, token, myEpoch, meta) {
+  async function playReviewMove(reviewState, move, played, token, myEpoch, meta, result) {
     if (!renderer || !reviewState) return;
     const plan = buildReviewFrames(reviewState, move);
     if (!plan) return;
     const frames = plan.frames;
     const events = plan.events;
+    const bestPoints = result && result.points != null ? result.points : 0;
+    const playedPoints = result && result.playedPoints != null ? result.playedPoints : 0;
 
     const axis = move.axis || 'row';
 
@@ -1097,6 +1107,11 @@
       }
       // Le panneau de choix remplace la zone de message.
       if (els.statusPill) els.statusPill.classList.add('hidden');
+      if (els.reviewCompare) {
+        els.reviewCompare.textContent =
+          'Votre coup : +' + formatNumber(playedPoints) + ' points. ' +
+          'Meilleur coup : +' + formatNumber(bestPoints) + ' points.';
+      }
       if (els.reviewKeep) els.reviewKeep.disabled = session.busy;
       if (els.reviewStay) els.reviewStay.disabled = session.busy;
       if (els.reviewUndo) els.reviewUndo.disabled = session.busy;
@@ -1235,7 +1250,8 @@
       pendingReview = {
         state: before,
         played: { axis: axis === 'col' ? 'col' : 'row', row: move.row, dir: move.dir },
-        meta: m
+        meta: m,
+        points: res.turnPoints + bonus
       };
       analyzeState(false, true);
     }
@@ -1801,7 +1817,9 @@
     refreshControls();
     const skipThisReview = skipNextReview;
     skipNextReview = false;
-    pendingReview = (reviewBefore && !skipReview && !skipThisReview) ? { state: reviewBefore, played: playedMove, meta: reviewMeta } : null;
+    pendingReview = (reviewBefore && !skipReview && !skipThisReview)
+      ? { state: reviewBefore, played: playedMove, meta: reviewMeta, points: res.turnPoints + bonus }
+      : null;
     analyzeState(false, true);
   }
 
