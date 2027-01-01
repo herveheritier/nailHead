@@ -96,10 +96,10 @@
   let activePlayer = 0;
   let machinePending = false;
   let machineTimer = null;
-  // Dernier coup joué, dans un mode à plusieurs joueurs : il est interdit
-  // à l'adversaire de rejouer le même échange au tour suivant, tant que
-  // ce coup n'a éliminé aucune pièce.
-  let lastMovePlayed = null;
+  // Coups déjà joués dans un mode à plusieurs joueurs depuis la dernière
+  // élimination : aucun d'eux ne peut être rejoué tant que le dernier coup
+  // n'a pas éliminé un groupe de pièces.
+  let forbiddenMoves = [];
   let machineDotTimer = null;
   const MACHINE_THINK = { debutant: 900, confirme: 1300, expert: 1700 };
   const MACHINE_PREVIEW = 1600;
@@ -214,20 +214,20 @@
     els.toast.classList.remove('show');
   }
 
-  function forbiddenMove() {
-    if (gameMode === 'solo') return null;
-    return lastMovePlayed;
+  function forbiddenList() {
+    if (gameMode === 'solo') return [];
+    return forbiddenMoves;
   }
 
-  function forbiddenKey() {
-    const move = forbiddenMove();
-    return move ? E.moveKey(move) : '';
+  function forbiddenKeys() {
+    return forbiddenList().map(function (move) { return E.moveKey(move); });
   }
 
   function isForbiddenMove(line, dir, axis) {
-    const key = forbiddenKey();
-    if (!key) return false;
-    return E.moveKey({ axis: axis || 'row', row: line, dir: dir }) === key;
+    const keys = forbiddenKeys();
+    if (keys.length === 0) return false;
+    const key = E.moveKey({ axis: axis || 'row', row: line, dir: dir });
+    return keys.indexOf(key) !== -1;
   }
 
   function playSound(name, opts) {
@@ -453,7 +453,7 @@
       canColNeg: canColNeg,
       canColPos: canColPos,
       hover: interactive ? hover : null,
-      forbid: interactive ? forbiddenMove() : null
+      forbid: interactive ? forbiddenList() : null
     });
     els.hintBtn.disabled = !interactive;
     els.rotateLeftBtn.disabled = !interactive;
@@ -485,7 +485,7 @@
     els.hintBtn.classList.remove('has-hint');
     refreshControls();
 
-    const search = E.beginSearch(state, forbiddenKey());
+    const search = E.beginSearch(state, forbiddenKeys());
 
     function step(budget) {
       if (token !== analysisToken) return;
@@ -528,7 +528,11 @@
         }
       } else if (search.status === 'dead') {
         currentHint = null;
-        finishGame(E.deadAction(state));
+        if (gameMode !== 'solo' && E.legalMoves(state, forbiddenKeys()).length === 0) {
+          finishGame('draw');
+        } else {
+          finishGame(E.deadAction(state));
+        }
       } else {
         // Ne devrait pas arriver : on rend la main sans conclure.
         refreshControls();
@@ -596,7 +600,8 @@
     els.hintBtn.classList.remove('has-hint');
 
     const pieces = E.countPieces(state);
-    const victory = outcome === 'victory' || (outcome !== 'defeat' && pieces === 0);
+    const noWinner = outcome === 'draw';
+    const victory = !noWinner && (outcome === 'victory' || (outcome !== 'defeat' && pieces === 0));
     playSound(victory ? 'victory' : 'defeat');
     if (gameMode === 'solo') {
       els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Défaite';
@@ -611,11 +616,15 @@
       const p0 = playerScores[0] || 0;
       const p1 = playerScores[1] || 0;
       const winner = p0 === p1 ? null : (p0 > p1 ? 0 : 1);
-      els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Partie terminée';
-      els.gameOverTitle.textContent = winner === null ? 'Égalité !' : (names[winner] + ' gagne !');
-      els.gameOverText.textContent = victory
-        ? 'Toutes les pièces ont été éliminées. Le bonus de 500 points est inclus dans le score.'
-        : 'Plus aucun alignement n’est possible.';
+      els.gameOverEyebrow.textContent = noWinner || !victory ? 'Partie terminée' : 'Victoire';
+      els.gameOverTitle.textContent = noWinner
+        ? 'Aucun vainqueur'
+        : (winner === null ? 'Égalité !' : (names[winner] + ' gagne !'));
+      els.gameOverText.textContent = noWinner
+        ? 'Plus aucun coup n’est possible : tous les échanges disponibles ont déjà été joués depuis la dernière élimination.'
+        : (victory
+          ? 'Toutes les pièces ont été éliminées. Le bonus de 500 points est inclus dans le score.'
+          : 'Plus aucun alignement n’est possible.');
       els.finalScoreLabel.textContent = names[0] + ' — ' + names[1];
       els.finalScore.textContent = formatNumber(p0) + ' – ' + formatNumber(p1);
     }
@@ -627,7 +636,10 @@
     els.gameOver.classList.remove('hidden');
     els.gameOver.classList.toggle('is-victory', victory);
     els.gameOver.classList.toggle('is-defeat', !victory);
-    setStatus(victory ? 'Victoire : plateau vidé !' : 'Défaite : partie terminée', 'over');
+    setStatus(
+      noWinner ? 'Partie terminée : aucun vainqueur' : (victory ? 'Victoire : plateau vidé !' : 'Défaite : partie terminée'),
+      'over'
+    );
 
     window.setTimeout(function () {
       if (gameOver && !modalId && document.activeElement !== els.overlayReplay) {
@@ -849,11 +861,18 @@
       return;
     }
 
-    // Le coup n'est interdit à l'adversaire que s'il n'a éliminé aucune pièce.
+    // Le coup ajouté aux coups interdits ne l'est que s'il n'a éliminé
+    // aucune pièce ; une élimination remet la liste à zéro.
     if (gameMode !== 'solo') {
-      lastMovePlayed = res.groupsCleared > 0
-        ? null
-        : { axis: axis === 'col' ? 'col' : 'row', row: line, dir: dir };
+      if (res.groupsCleared > 0) {
+        forbiddenMoves = [];
+      } else {
+        const played = { axis: axis === 'col' ? 'col' : 'row', row: line, dir: dir };
+        const key = E.moveKey(played);
+        if (!forbiddenMoves.some(function (move) { return E.moveKey(move) === key; })) {
+          forbiddenMoves.push(played);
+        }
+      }
     }
 
     animating = true;
@@ -994,15 +1013,19 @@
       }
       stopDots();
       setStatus(base + '…', 'analyzing');
-      const move = E.chooseMove(state, level, forbiddenKey());
+      const move = E.chooseMove(state, level, forbiddenKeys());
       if (!valid()) {
         machinePending = false;
         return;
       }
       if (!move) {
         machinePending = false;
-        refreshControls();
-        setTurnStatus();
+        if (gameMode === 'machine' && E.legalMoves(state, forbiddenKeys()).length === 0) {
+          finishGame('draw');
+        } else {
+          refreshControls();
+          setTurnStatus();
+        }
         return;
       }
       const axis = move.axis || 'row';
@@ -1113,7 +1136,7 @@
     bestGroup = 0;
     maxChain = 1;
     lastMove = null;
-    lastMovePlayed = null;
+    forbiddenMoves = [];
     clearedBonusGiven = false;
 
     renderer.clearParticles();
@@ -1179,7 +1202,7 @@
       playSound('blocked');
       showToast(
         isForbidden
-          ? 'Coup interdit : le dernier coup de l’adversaire n’a éliminé aucune pièce.'
+          ? 'Coup interdit : ce coup a déjà été joué depuis la dernière élimination.'
           : (hitAxis === 'col' ? 'Ces deux colonnes' : 'Ces deux lignes') +
             ' sont vides : il n’y a rien à échanger.',
         2800,

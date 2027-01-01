@@ -801,8 +801,12 @@
     const shakeAxis = sc.shake ? (sc.shake.axis || 'row') : '';
     const shakeB = sc.shake ? boundaryIndex(sc.shake.line, sc.shake.dir) : -1;
     const shakeSlot = sc.shake ? sc.shake.slot : undefined;
-    const forbidAxis = sc.forbid ? (sc.forbid.axis || 'row') : '';
-    const forbidB = sc.forbid ? boundaryIndex(sc.forbid.row, sc.forbid.dir) : -1;
+    const forbidList = !sc.forbid ? [] : (Array.isArray(sc.forbid) ? sc.forbid : [sc.forbid]);
+    const forbidKeys = new Set();
+    for (const f of forbidList) {
+      if (!f) continue;
+      forbidKeys.add((f.axis || 'row') + ':' + boundaryIndex(f.row, f.dir));
+    }
     const hintPulse = 0.5 + 0.5 * Math.sin(now / 190);
 
     for (const b of buttons) {
@@ -814,9 +818,9 @@
       const isHint = !!(sc.hint && (sc.interactive || sc.hint.preview) && b.axis === hintAxis && b.boundary === hintB);
       const shaking = !!(sc.shake && b.axis === shakeAxis && b.boundary === shakeB &&
         (shakeSlot === undefined || b.slot === shakeSlot));
-      // Bouton du coup interdit (dernier coup de l'adversaire) : il reste
-      // inactif et porte une croix rouge pour le distinguer des autres.
-      const forbidden = !!(sc.interactive && sc.forbid && b.axis === forbidAxis && b.boundary === forbidB);
+      // Bouton d'un coup interdit (déjà joué depuis la dernière élimination) :
+      // il reste inactif et porte une croix rouge pour le distinguer.
+      const forbidden = !!(sc.interactive && forbidKeys.has(b.axis + ':' + b.boundary));
 
       if (shaking) {
         const t = (now - sc.shake.start) / 1000;

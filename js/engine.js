@@ -807,16 +807,33 @@
     return { axis: 'row', row: move.row, dir: move.dir };
   }
 
+  /** Transforme une clé ou une liste de clés de coups interdits en liste. */
+  function forbiddenKeyList(forbidden) {
+    if (!forbidden) return [];
+    const src = Array.isArray(forbidden) ? forbidden : [forbidden];
+    const out = [];
+    for (const key of src) {
+      if (key && out.indexOf(key) === -1) out.push(key);
+    }
+    return out;
+  }
+
+  /** Clé stable d'une liste de coups interdits. */
+  function forbiddenSetKey(list) {
+    return list.slice().sort().join(',');
+  }
+
   /**
    * Prépare une recherche de solution. Le parcours est un BFS mémoïsé :
    * il trouve une suite de poussées la plus courte possible. Chaque plateau
-   * stable non éliminatoire n'est exploré qu'une fois.
+   * stable non éliminatoire n'est exploré qu'une fois par ensemble de coups
+   * interdits.
    * Utiliser advanceSearch() pour progresser par petits blocs.
    *
    * search.status : 'pending' | 'solved' | 'dead'
    * search.path   : coups { row, dir, axis } jusqu'à la poussée qui élimine.
    */
-  function beginSearch(state, forbiddenKey) {
+  function beginSearch(state, forbiddenKeys) {
     const orient = orientationOf(state);
     const work = orient === 0 ? state : toFrameState(state);
     const rows = work.rows;
@@ -838,21 +855,25 @@
       path: [],
       firstMove: null,
       immediate: false,
-      forbidden: ''
+      forbidden: []
     };
 
-    // Coup interdit au premier tour (dernier coup de l'adversaire). La clé
-    // est donnée dans le repère du plateau : on la traduit dans le repère
-    // de gravité quand le plateau est tourné.
-    if (forbiddenKey) {
-      let fk = '';
-      if (orient === 0) {
-        fk = forbiddenKey;
-      } else {
-        for (const mv of search.order) {
-          if (moveKey(frameMoveToCanonical(search, hintMove(mv))) === forbiddenKey) {
-            fk = moveKey(mv);
-            break;
+    // Coups interdits au premier tour : tous les coups déjà joués depuis la
+    // dernière élimination. Les clés sont données dans le repère du plateau :
+    // on les traduit dans le repère de gravité quand le plateau est tourné.
+    const canonicalKeys = forbiddenKeyList(forbiddenKeys);
+    if (canonicalKeys.length > 0) {
+      const fk = [];
+      for (const canonical of canonicalKeys) {
+        if (orient === 0) {
+          if (fk.indexOf(canonical) === -1) fk.push(canonical);
+        } else {
+          for (const mv of search.order) {
+            if (moveKey(frameMoveToCanonical(search, hintMove(mv))) === canonical) {
+              const mk = moveKey(mv);
+              if (fk.indexOf(mk) === -1) fk.push(mk);
+              break;
+            }
           }
         }
       }
@@ -872,9 +893,10 @@
     }
 
     const start = gridToBytes(work);
-    const startKey = bytesKey(start) + '|' + search.forbidden;
+    const rootForbidden = search.forbidden.slice();
+    const startKey = bytesKey(start) + '|' + forbiddenSetKey(rootForbidden);
     search.visited.add(startKey);
-    search.queue.push({ state: start, key: startKey, prev: search.forbidden });
+    search.queue.push({ state: start, key: startKey, forbidden: rootForbidden });
     search.nodes = 1;
     return search;
   }
@@ -888,10 +910,10 @@
     while (search.head < search.queue.length && expanded < limit) {
       const current = search.queue[search.head++];
       for (const move of search.order) {
-        // Règle commune à tous les joueurs : rejouer le coup précédent
-        // est interdit.
+        // Règle commune à tous les joueurs : aucun coup déjà joué depuis la
+        // dernière élimination ne peut être rejoué.
         const mk = moveKey(move);
-        if (mk === current.prev) continue;
+        if (current.forbidden.indexOf(mk) !== -1) continue;
         const result = pushBytes(current.state, search.rows, search.cols, move.row, move.dir, search.seed, 'mix', move.axis);
         if (!result) continue;
 
@@ -913,11 +935,12 @@
           return search;
         }
 
-        const key = bytesKey(result.state) + '|' + mk;
+        const nextForbidden = current.forbidden.concat(mk);
+        const key = bytesKey(result.state) + '|' + forbiddenSetKey(nextForbidden);
         if (search.visited.has(key)) continue;
         search.visited.add(key);
         search.parents.set(key, { prev: current.key, move: hintMove(move) });
-        search.queue.push({ state: result.state, key, prev: mk });
+        search.queue.push({ state: result.state, key, forbidden: nextForbidden });
         search.nodes++;
       }
       expanded++;
@@ -1154,7 +1177,7 @@
   }
 
   /** Tous les coups légaux du plateau, dans un ordre aléatoire. */
-  function legalMoves(state, forbiddenKey) {
+  function legalMoves(state, forbiddenKeys) {
     const moves = [];
     for (let r = 0; r < state.rows; r++) {
       for (const d of [-1, 1]) {
@@ -1166,8 +1189,12 @@
         if (canPush(state, c, d, 'col')) moves.push({ axis: 'col', row: c, dir: d });
       }
     }
-    const out = forbiddenKey
-      ? moves.filter(function (mv) { return moveKey(mv) !== forbiddenKey; })
+    const keys = forbiddenKeyList(forbiddenKeys);
+    const out = keys.length > 0
+      ? (function () {
+          const set = new Set(keys);
+          return moves.filter(function (mv) { return !set.has(moveKey(mv)); });
+        })()
       : moves;
     for (let i = out.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -1204,6 +1231,7 @@
     if (moves.length === 0) return null;
     if (lvl === 'debutant') return moves[0];
 
+    const currentForbidden = forbiddenKeyList(forbiddenKey);
     let best = moves[0];
     let bestScore = -Infinity;
     for (const mv of moves) {
@@ -1212,7 +1240,10 @@
       if (!res.ok) continue;
       let value = res.turnPoints;
       if (lvl === 'expert') {
-        const reply = countPieces(sim) === 0 ? 0 : bestImmediateGain(sim, moveKey(mv));
+        const nextForbidden = res.groupsCleared > 0
+          ? []
+          : currentForbidden.concat(moveKey(mv));
+        const reply = countPieces(sim) === 0 ? 0 : bestImmediateGain(sim, nextForbidden);
         value = res.turnPoints - 0.55 * reply;
       }
       if (value > bestScore) {
@@ -1267,6 +1298,7 @@
     findSolution,
     newGame,
     deadAction,
+    legalMoves,
     chooseMove
   };
 });
