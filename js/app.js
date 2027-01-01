@@ -59,7 +59,17 @@
     newBtn: document.getElementById('newBtn'),
     brandLink: document.getElementById('brandLink'),
     legend: document.getElementById('legend'),
+    reviewBar: document.getElementById('reviewBar'),
+    reviewPrev: document.getElementById('reviewPrev'),
+    reviewNext: document.getElementById('reviewNext'),
+    reviewStep: document.getElementById('reviewStep'),
+    reviewKeep: document.getElementById('reviewKeep'),
+    reviewStay: document.getElementById('reviewStay'),
+    reviewUndo: document.getElementById('reviewUndo'),
     modeBadge: document.getElementById('modeBadge'),
+    boardFooter: document.getElementById('boardFooter'),
+    historyPrev: document.getElementById('historyPrev'),
+    historyNext: document.getElementById('historyNext'),
     statusPill: document.getElementById('statusPill'),
     statusText: document.getElementById('statusText'),
     gameOver: document.getElementById('gameOver'),
@@ -125,6 +135,16 @@
   let analysisTimer = null;
   let modalId = null;
   let toastTimer = null;
+  let reviewToken = 0;
+  let reviewTimer = null;
+  let reviewRestore = null;
+  let reviewNav = null;
+  let reviewing = false;
+  let pendingReview = null;
+  // Historique des coups en mode Entraînement : un instantané après chaque
+  // coup, le premier élément étant le plateau de départ.
+  let moveHistory = [];
+  let historyIndex = 0;
 
   /* ------------------------------------------------------------------ */
   /* Stockage local                                                      */
@@ -214,8 +234,12 @@
     els.toast.classList.remove('show');
   }
 
+  function isSoloMode() {
+    return gameMode === 'solo' || gameMode === 'training';
+  }
+
   function forbiddenList() {
-    if (gameMode === 'solo') return [];
+    if (isSoloMode()) return [];
     return forbiddenMoves;
   }
 
@@ -325,12 +349,13 @@
   function modeLabel() {
     if (gameMode === 'versus') return 'Humain vs Humain';
     if (gameMode === 'machine') return 'Contre la machine (' + machineLevelLabel() + ')';
+    if (gameMode === 'training') return 'Entraînement';
     return 'En solitaire';
   }
 
   function updateScoreLabel() {
     if (!els.scoreLabel) return;
-    const solo = gameMode === 'solo';
+    const solo = isSoloMode();
     const names = gameMode === 'versus' ? ['Joueur 1', 'Joueur 2'] : ['Vous', 'Machine'];
     els.scoreLabel.textContent = solo ? 'Score' : names[0];
     if (els.scoreLabel2) els.scoreLabel2.textContent = names[1];
@@ -347,7 +372,7 @@
 
   function updateScoreUI(withBump) {
     if (!state) return;
-    if (gameMode === 'solo') {
+    if (isSoloMode()) {
       if (displayScore > best) {
         best = displayScore;
         saveBest(best);
@@ -376,7 +401,7 @@
     badge.dataset.mode = gameMode;
     const name = gameMode === 'versus'
       ? 'Humain vs Humain'
-      : (gameMode === 'machine' ? 'Contre la machine' : 'En solitaire');
+      : (gameMode === 'machine' ? 'Contre la machine' : (gameMode === 'training' ? 'Entraînement' : 'En solitaire'));
     badge.innerHTML = '';
     const label = document.createElement('span');
     label.className = 'mode-name';
@@ -395,7 +420,7 @@
   /* ------------------------------------------------------------------ */
 
   function isInteractive() {
-    return !!renderer && !!state && !animating && !analyzing && !machinePending && !gameOver && !modalId;
+    return !!renderer && !!state && !animating && !analyzing && !reviewing && !machinePending && !gameOver && !modalId && !historyViewing();
   }
 
   function updateCursor() {
@@ -410,6 +435,7 @@
       els.hintBtn.disabled = true;
       els.rotateLeftBtn.disabled = true;
       els.rotateRightBtn.disabled = true;
+      updateHistoryButtons();
       updateCursor();
       return;
     }
@@ -458,6 +484,7 @@
     els.hintBtn.disabled = !interactive;
     els.rotateLeftBtn.disabled = !interactive;
     els.rotateRightBtn.disabled = !interactive;
+    updateHistoryButtons();
     updateCursor();
   }
 
@@ -509,7 +536,7 @@
 
       if (search.status === 'solved') {
         currentHint = search.firstMove || null;
-        if (afterMove && gameMode !== 'solo' && !gameOver) {
+        if (afterMove && !isSoloMode() && !gameOver) {
           activePlayer = 1 - activePlayer;
           updateScoreLabel();
         }
@@ -521,14 +548,18 @@
         }
         refreshControls();
         updateScoreUI(false);
-        if (wantHint && currentHint) {
+        if (afterMove && gameMode === 'training' && pendingReview && !gameOver) {
+          const review = pendingReview;
+          pendingReview = null;
+          runTrainingReview(review.state, review.played, review.meta);
+        } else if (wantHint && currentHint) {
           showHint(currentHint);
         } else if (!gameOver) {
           setTurnStatus();
         }
       } else if (search.status === 'dead') {
         currentHint = null;
-        if (gameMode !== 'solo' && E.legalMoves(state, forbiddenKeys()).length === 0) {
+        if (!isSoloMode() && E.legalMoves(state, forbiddenKeys()).length === 0) {
           finishGame('draw');
         } else {
           finishGame(E.deadAction(state));
@@ -564,6 +595,551 @@
     updateCursor();
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Mode entraînement : meilleur coup du plateau précédent              */
+  /* ------------------------------------------------------------------ */
+
+  function snapshotState(s) {
+    return {
+      config: s.config,
+      rows: s.rows,
+      cols: s.cols,
+      grid: s.grid.map(function (row) {
+        return row.map(function (p) { return p ? { id: p.id, type: p.type } : null; });
+      }),
+      nextId: s.nextId,
+      score: s.score,
+      moves: s.moves,
+      orientation: (((s.orientation || 0) % 4) + 4) % 4,
+      seed: s.seed,
+      gameOver: !!s.gameOver,
+      startPieces: s.startPieces,
+      startedAt: s.startedAt
+    };
+  }
+
+  function buildVisualFromState(s) {
+    const map = new Map();
+    for (let r = 0; r < s.rows; r++) {
+      for (let c = 0; c < s.cols; c++) {
+        const p = s.grid[r][c];
+        if (p) map.set(p.id, { type: p.type, r: r, c: c, scale: 1, alpha: 1, reveal: 0 });
+      }
+    }
+    return map;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Mode entraînement : historique des coups                            */
+  /* ------------------------------------------------------------------ */
+
+  function historyViewing() {
+    return gameMode === 'training' && moveHistory.length > 0 && historyIndex < moveHistory.length - 1;
+  }
+
+  function canBrowseHistory() {
+    return gameMode === 'training' && !!state && !animating && !analyzing && !reviewing &&
+      !machinePending && !gameOver && !modalId;
+  }
+
+  function currentHistoryMeta() {
+    return {
+      lastMove: lastMove ? { points: lastMove.points, chain: lastMove.chain, groups: lastMove.groups } : null,
+      maxChain: maxChain,
+      bestGroup: bestGroup,
+      clearedBonusGiven: clearedBonusGiven,
+      newRecordThisGame: newRecordThisGame
+    };
+  }
+
+  function updateHistoryButtons() {
+    const training = gameMode === 'training';
+    if (els.boardFooter) els.boardFooter.classList.toggle('has-history', training);
+    const show = training && !reviewing;
+    if (els.historyPrev) els.historyPrev.classList.toggle('hidden', !show);
+    if (els.historyNext) els.historyNext.classList.toggle('hidden', !show);
+    const can = canBrowseHistory();
+    if (els.historyPrev) els.historyPrev.disabled = !can || historyIndex <= 0;
+    if (els.historyNext) els.historyNext.disabled = !can || historyIndex >= moveHistory.length - 1;
+  }
+
+  function resetMoveHistory() {
+    moveHistory = [];
+    historyIndex = 0;
+    if (gameMode !== 'training' || !state) {
+      updateHistoryButtons();
+      return;
+    }
+    moveHistory.push({ snap: snapshotState(state), meta: currentHistoryMeta() });
+    historyIndex = 0;
+    updateHistoryButtons();
+  }
+
+  function pushMoveHistory() {
+    if (gameMode !== 'training' || !state) return;
+    moveHistory = moveHistory.slice(0, historyIndex + 1);
+    moveHistory.push({ snap: snapshotState(state), meta: currentHistoryMeta() });
+    historyIndex = moveHistory.length - 1;
+    updateHistoryButtons();
+  }
+
+  function replaceLastMoveHistory() {
+    if (gameMode !== 'training' || !state || moveHistory.length === 0) return;
+    moveHistory[moveHistory.length - 1] = { snap: snapshotState(state), meta: currentHistoryMeta() };
+    historyIndex = moveHistory.length - 1;
+    updateHistoryButtons();
+  }
+
+  function dropLastMoveHistory() {
+    if (gameMode !== 'training' || moveHistory.length <= 1) return;
+    moveHistory.pop();
+    historyIndex = moveHistory.length - 1;
+    updateHistoryButtons();
+  }
+
+  // Affiche le plateau d'un coup passé (ou du coup le plus récent).
+  function showHistoryEntry(index) {
+    if (!renderer || !moveHistory[index]) return;
+    const entry = moveHistory[index];
+    const m = entry.meta || {};
+    historyIndex = index;
+    state = snapshotState(entry.snap);
+    state.gameOver = false;
+    lastMove = m.lastMove ? { points: m.lastMove.points, chain: m.lastMove.chain, groups: m.lastMove.groups } : null;
+    if (m.maxChain != null) maxChain = m.maxChain;
+    if (m.bestGroup != null) bestGroup = m.bestGroup;
+    clearedBonusGiven = !!m.clearedBonusGiven;
+    newRecordThisGame = !!m.newRecordThisGame;
+    displayScore = state.score;
+    hover = null;
+    currentHint = null;
+    if (els.hintBtn) els.hintBtn.classList.remove('has-hint');
+    if (els.fxLayer) els.fxLayer.innerHTML = '';
+    visual = buildVisualFromState(state);
+    renderer.clearParticles();
+    renderer.setPieces(visual);
+    renderer.updateScene({
+      hint: null, hover: null, shake: null,
+      rotation: ((state.orientation || 0) % 4) * Math.PI / 2
+    });
+    if (els.scoreValue) els.scoreValue.textContent = formatNumber(displayScore);
+    updatePiecesCount();
+    updateLegend();
+    refreshControls();
+    if (index === moveHistory.length - 1) {
+      updateScoreUI(false);
+      setTurnStatus();
+    } else {
+      setStatus('Historique : coup ' + index + ' sur ' + (moveHistory.length - 1) + '.', 'hint');
+    }
+  }
+
+  function stepHistory(delta) {
+    if (!canBrowseHistory()) return;
+    const next = historyIndex + delta;
+    if (next < 0 || next >= moveHistory.length) return;
+    showHistoryEntry(next);
+  }
+
+  function endReviewVisual() {
+    if (!reviewRestore) return;
+    const fn = reviewRestore;
+    reviewRestore = null;
+    fn();
+  }
+
+  function cancelReview() {
+    if (reviewTimer !== null) {
+      window.clearTimeout(reviewTimer);
+      reviewTimer = null;
+    }
+    reviewToken += 1;
+    pendingReview = null;
+    endReviewVisual();
+  }
+
+  // Points rapportés par un coup joué depuis le plateau d'avant coup
+  // (bonus de 500 inclus si le plateau est vidé).
+  function scoreReviewMove(reviewState, mv, meta) {
+    const sim = snapshotState(reviewState);
+    const res = E.push(sim, mv.row, mv.dir, mv.axis);
+    if (!res.ok) return null;
+    let points = res.turnPoints;
+    if (E.countPieces(sim) === 0 && !(meta && meta.clearedBonusGiven)) points += 500;
+    return { move: mv, points: points };
+  }
+
+  // Meilleur coup : celui qui rapporte strictement plus de points que le coup
+  // joué. S'il n'y en a aucun, le coup du joueur est déjà le meilleur.
+  function findBestReviewMove(reviewState, played, meta) {
+    const playedScore = scoreReviewMove(reviewState, played, meta);
+    const playedPoints = playedScore ? playedScore.points : 0;
+    let best = null;
+    for (const mv of E.legalMoves(reviewState, [])) {
+      const scored = scoreReviewMove(reviewState, mv, meta);
+      if (!scored) continue;
+      if (!best || scored.points > best.points) best = scored;
+    }
+    const bestPoints = best ? best.points : 0;
+    return {
+      move: best && bestPoints > playedPoints ? best.move : null,
+      points: bestPoints,
+      playedPoints: playedPoints
+    };
+  }
+
+  function runTrainingReview(reviewState, played, meta) {
+    cancelReview();
+    const token = ++reviewToken;
+    const myEpoch = epoch;
+    setStatus('Analyse du meilleur coup…', 'analyzing');
+
+    const result = findBestReviewMove(reviewState, played, meta);
+    if (token !== reviewToken || myEpoch !== epoch || gameOver) return;
+
+    if (!result.move) {
+      if (result.points === 0 && result.playedPoints === 0) {
+        setStatus('Aucun meilleur coup : aucune élimination possible.', 'idle');
+      } else {
+        setStatus('Meilleur coup ! Vous avez joué le meilleur coup.', 'hint');
+        showToast('Meilleur coup !', 2000);
+      }
+      return;
+    }
+
+    const move = result.move;
+    const axis = move.axis || 'row';
+    const b = move.dir === 1 ? move.row : move.row - 1;
+    const text = 'Meilleur coup : échangez ' +
+      (axis === 'col' ? 'les colonnes ' : 'les lignes ') +
+      (b + 1) + ' et ' + (b + 2) + '.';
+    setStatus(text, 'hint');
+    showToast(text, 2600, true);
+    playReviewMove(reviewState, move, token, myEpoch, meta);
+  }
+
+  // Étapes du meilleur coup : chaque étape est un plateau complet,
+  // accompagné de l'événement du moteur qui la produit.
+  function buildReviewFrames(reviewState, move) {
+    const sim = snapshotState(reviewState);
+    const res = E.push(sim, move.row, move.dir, move.axis);
+    if (!res.ok) return null;
+
+    const pieces = new Map();
+    for (let r = 0; r < reviewState.rows; r++) {
+      for (let c = 0; c < reviewState.cols; c++) {
+        const p = reviewState.grid[r][c];
+        if (p) pieces.set(p.id, { type: p.type, r: r, c: c });
+      }
+    }
+    function snapshot() {
+      const map = new Map();
+      for (const entry of pieces) {
+        map.set(entry[0], { type: entry[1].type, r: entry[1].r, c: entry[1].c });
+      }
+      return map;
+    }
+
+    const events = res.events;
+    const frames = [{ text: 'Plateau avant votre coup.', map: snapshot(), eventIndex: -1 }];
+    for (let ei = 0; ei < events.length; ei++) {
+      const ev = events[ei];
+      let text = '';
+      if (ev.kind === 'swap') {
+        const colAxis = ev.axis === 'col';
+        for (const p of pieces.values()) {
+          const pos = colAxis ? p.c : p.r;
+          if (pos === ev.row) {
+            if (colAxis) p.c = ev.other; else p.r = ev.other;
+          } else if (pos === ev.other) {
+            if (colAxis) p.c = ev.row; else p.r = ev.row;
+          }
+        }
+        text = 'Meilleur coup : ' + (colAxis ? 'échange des colonnes ' : 'échange des lignes ') +
+          (ev.row + 1) + ' et ' + (ev.other + 1) + '.';
+      } else if (ev.kind === 'fall') {
+        for (const m of ev.moves) {
+          const p = pieces.get(m.id);
+          if (p) { p.r = m.toR; p.c = m.toC; }
+        }
+        text = 'Meilleur coup : les pièces tombent.';
+      } else if (ev.kind === 'remove') {
+        let total = 0;
+        for (const group of ev.groups) {
+          for (const cell of group.cells) { pieces.delete(cell.id); total += 1; }
+        }
+        text = ev.chain > 1
+          ? 'Meilleur coup : chaîne ×' + ev.chain + ', ' + total + ' pièces éliminées (+' + formatNumber(ev.points) + ').'
+          : 'Meilleur coup : regroupement de ' + total + ' pièces éliminées (+' + formatNumber(ev.points) + ').';
+      } else if (ev.kind === 'spawn') {
+        for (const sp of ev.pieces) pieces.set(sp.id, { type: sp.type, r: sp.r, c: sp.c });
+        const n = ev.pieces.length;
+        text = 'Meilleur coup : ' + n + ' nouvelle' + (n > 1 ? 's' : '') + ' pièce' + (n > 1 ? 's' : '') +
+          (n > 1 ? ' arrivent.' : ' arrive.');
+      }
+      frames.push({ text: text, map: snapshot(), eventIndex: ei });
+    }
+    frames.push({
+      text: 'Meilleur coup : plateau après le coup' +
+        (res.turnPoints > 0 ? ' (+' + formatNumber(res.turnPoints) + ' points).' : '.'),
+      map: snapshot(),
+      eventIndex: -1
+    });
+    return { frames: frames, events: events };
+  }
+
+  // Retour au plateau d'avant le coup, puis déroulé pas à pas du meilleur
+  // coup : chaque étape rejoue l'animation et le son du moteur.
+  // (le coup est choisi par findBestReviewMove : il rapporte plus de points
+  // que celui du joueur)
+  async function playReviewMove(reviewState, move, token, myEpoch, meta) {
+    if (!renderer || !reviewState) return;
+    const plan = buildReviewFrames(reviewState, move);
+    if (!plan) return;
+    const frames = plan.frames;
+    const events = plan.events;
+
+    const axis = move.axis || 'row';
+    const b = move.dir === 1 ? move.row : move.row - 1;
+    const bestText = 'Meilleur coup : échangez ' +
+      (axis === 'col' ? 'les colonnes ' : 'les lignes ') +
+      (b + 1) + ' et ' + (b + 2) + '.';
+
+    const realVisual = visual;
+    reviewing = true;
+    refreshControls();
+
+    const session = { index: 0, busy: false, closed: false };
+    let runId = 0;
+
+    function alive() {
+      return token === reviewToken && myEpoch === epoch && !gameOver && !session.closed;
+    }
+
+    function teardown() {
+      if (reviewRestore === restoreReal) reviewRestore = null;
+      reviewNav = null;
+      reviewing = false;
+      session.closed = true;
+      session.busy = false;
+      runId += 1;
+      if (els.reviewBar) els.reviewBar.classList.add('hidden');
+      if (els.statusPill) els.statusPill.classList.remove('hidden');
+      if (renderer) renderer.updateScene({ hint: null, hover: null, shake: null });
+    }
+
+    // Quitte la revue et remet le plateau réel (celui d'après votre coup).
+    function restoreReal() {
+      visual = realVisual;
+      for (const p of realVisual.values()) { p.alpha = 1; p.scale = 1; p.reveal = 0; }
+      teardown();
+      if (renderer) {
+        renderer.clearParticles();
+        renderer.setPieces(visual);
+        refreshControls();
+      }
+    }
+    reviewRestore = restoreReal;
+
+    function frameVisual(k, alpha) {
+      const map = new Map();
+      for (const entry of frames[k].map) {
+        map.set(entry[0], {
+          type: entry[1].type, r: entry[1].r, c: entry[1].c,
+          scale: 1, alpha: alpha === undefined ? 1 : alpha, reveal: 0
+        });
+      }
+      return map;
+    }
+
+    // Surbrillance de l'action : les deux lignes (ou colonnes) échangées.
+    function setActionHint(k) {
+      let hint = null;
+      if (k <= 1) {
+        const ev = events[0];
+        if (ev && ev.kind === 'swap') {
+          hint = {
+            line: Math.min(ev.row, ev.other), dir: 1,
+            axis: ev.axis || 'row', start: performance.now(), preview: true
+          };
+        } else if (k === 0) {
+          hint = { line: move.row, dir: move.dir, axis: axis, start: performance.now(), preview: true };
+        }
+      }
+      renderer.updateScene({ hint: hint, hover: null, shake: null });
+    }
+
+    function updateReviewBar() {
+      if (!els.reviewBar) return;
+      els.reviewBar.classList.remove('hidden');
+      // Le panneau de revue remplace la zone de message pendant la revue.
+      if (els.statusPill) els.statusPill.classList.add('hidden');
+      els.reviewStep.textContent = (session.index + 1) + ' / ' + frames.length;
+      const last = session.index >= frames.length - 1;
+      els.reviewPrev.disabled = session.busy || session.index <= 0;
+      els.reviewNext.disabled = session.busy;
+      els.reviewNext.textContent = last ? '✓' : '›';
+      els.reviewNext.title = last ? 'Terminer' : 'Étape suivante';
+      els.reviewNext.setAttribute('aria-label', last ? 'Terminer' : 'Étape suivante');
+      if (els.reviewKeep) els.reviewKeep.disabled = session.busy;
+      if (els.reviewStay) els.reviewStay.disabled = session.busy;
+      if (els.reviewUndo) els.reviewUndo.disabled = session.busy;
+    }
+
+    function closeReview() {
+      if (session.busy) return;
+      const wasAlive = alive();
+      restoreReal();
+      if (wasAlive) setStatus(bestText, 'hint');
+    }
+
+    // Conserve le meilleur coup : il remplace votre coup dans la partie.
+    function keepBest() {
+      if (session.busy || !alive()) return;
+      const sim = snapshotState(reviewState);
+      const res = E.push(sim, move.row, move.dir, move.axis);
+      if (!res.ok) return;
+      let bonus = 0;
+      if (E.countPieces(sim) === 0 && !clearedBonusGiven) {
+        clearedBonusGiven = true;
+        bonus = 500;
+        sim.score += bonus;
+        playSound('bonus');
+      }
+      state = sim;
+      displayScore = state.score;
+      lastMove = { points: res.turnPoints + bonus, chain: res.lastChain || 0, groups: res.groupsCleared };
+      maxChain = Math.max(maxChain, res.lastChain || 1);
+      bestGroup = Math.max(bestGroup, res.bestGroup || 0);
+      replaceLastMoveHistory();
+      if (els.fxLayer) els.fxLayer.innerHTML = '';
+      currentHint = null;
+      els.hintBtn.classList.remove('has-hint');
+      visual = buildVisualFromState(state);
+      renderer.clearParticles();
+      renderer.setPieces(visual);
+      teardown();
+      updateScoreUI(false);
+      updatePiecesCount();
+      updateLegend();
+      refreshControls();
+      if (bonus > 0) {
+        const L = renderer.layout;
+        if (L) {
+          const bonusPos = renderer.toScreen(L.boardLeft + L.boardW / 2, L.boardTop + L.boardH * 0.42);
+          spawnScorePopup(bonusPos.x, bonusPos.y, '+500', 'Plateau vidé', 'is-bonus');
+        }
+      }
+      showToast('Meilleur coup conservé.', 1800);
+      analyzeState(false);
+    }
+
+    // Revenir à la situation avant votre coup : votre coup est annulé.
+    function undoMove() {
+      if (session.busy || !alive()) return;
+      const m = meta || {};
+      state = snapshotState(reviewState);
+      state.gameOver = false;
+      lastMove = m.lastMove || null;
+      maxChain = m.maxChain != null ? m.maxChain : maxChain;
+      bestGroup = m.bestGroup != null ? m.bestGroup : bestGroup;
+      clearedBonusGiven = !!m.clearedBonusGiven;
+      newRecordThisGame = !!m.newRecordThisGame;
+      displayScore = state.score;
+      if (m.forbiddenMoves) forbiddenMoves = m.forbiddenMoves.slice();
+      if (m.playerScores) playerScores = m.playerScores.slice();
+      if (m.activePlayer != null) activePlayer = m.activePlayer;
+      dropLastMoveHistory();
+      if (els.fxLayer) els.fxLayer.innerHTML = '';
+      currentHint = null;
+      els.hintBtn.classList.remove('has-hint');
+      visual = buildVisualFromState(state);
+      renderer.clearParticles();
+      renderer.setPieces(visual);
+      teardown();
+      updateScoreUI(false);
+      updatePiecesCount();
+      updateLegend();
+      refreshControls();
+      setTurnStatus();
+      showToast('Retour avant votre coup.', 1800);
+    }
+
+    // Avance d'une étape : rejoue l'événement du moteur (échange, chute,
+    // élimination, arrivée) avec son animation et son son.
+    async function forward() {
+      if (session.busy || !alive()) return;
+      const k = session.index + 1;
+      if (k >= frames.length) { closeReview(); return; }
+      const evIndex = frames[k].eventIndex;
+      const run = ++runId;
+      session.busy = true;
+      updateReviewBar();
+      setStatus(frames[k].text, 'hint');
+      setActionHint(k);
+      if (evIndex >= 0 && events[evIndex]) {
+        const ok = await animateEvent(events[evIndex], myEpoch, 1, true);
+        if (run !== runId || !alive() || !ok) return;
+      }
+      session.index = k;
+      session.busy = false;
+      updateReviewBar();
+    }
+
+    // Recule d'une étape : le plateau de l'étape précédente réapparaît.
+    async function backward() {
+      if (session.busy || !alive()) return;
+      const k = session.index - 1;
+      if (k < 0) return;
+      const run = ++runId;
+      session.busy = true;
+      updateReviewBar();
+      // La dernière étape montre le même plateau que l'étape précédente.
+      if (frames[session.index].eventIndex >= 0) {
+        const out = Array.from(visual.values());
+        await tween(MOTION.remove * 0.45, function (t) {
+          for (const p of out) p.alpha = 1 - t;
+        });
+        if (run !== runId || !alive()) return;
+        visual = frameVisual(k, 0);
+        renderer.setPieces(visual);
+        setStatus(frames[k].text, 'hint');
+        setActionHint(k);
+        await tween(MOTION.spawn * 0.7, function (t) {
+          for (const p of visual.values()) p.alpha = Math.min(1, t * 1.5);
+        });
+        if (run !== runId || !alive()) return;
+      } else {
+        setStatus(frames[k].text, 'hint');
+        setActionHint(k);
+      }
+      session.index = k;
+      session.busy = false;
+      updateReviewBar();
+    }
+
+    reviewNav = {
+      prev: function () { backward(); },
+      next: function () { forward(); },
+      stay: closeReview,
+      keepBest: keepBest,
+      undo: undoMove
+    };
+
+    // Retour en arrière : le plateau actuel s'efface.
+    setStatus('Retour avant votre coup…', 'hint');
+    const outItems = Array.from(realVisual.values());
+    await tween(MOTION.remove * 0.6, function (t) {
+      for (const p of outItems) p.alpha = 1 - t;
+    });
+    if (!alive()) { endReviewVisual(); return; }
+    visual = frameVisual(0);
+    renderer.setPieces(visual);
+    setStatus(frames[0].text, 'hint');
+    setActionHint(0);
+    updateReviewBar();
+  }
+
   function onHintClick() {
     if (!isInteractive() || !state) return;
     if (currentHint) {
@@ -580,6 +1156,7 @@
 
   function finishGame(outcome) {
     if (!state || !renderer) return;
+    cancelReview();
     analysisToken += 1;
     if (analysisTimer !== null) {
       window.clearTimeout(analysisTimer);
@@ -603,7 +1180,7 @@
     const noWinner = outcome === 'draw';
     const victory = !noWinner && (outcome === 'victory' || (outcome !== 'defeat' && pieces === 0));
     playSound(victory ? 'victory' : 'defeat');
-    if (gameMode === 'solo') {
+    if (isSoloMode()) {
       els.gameOverEyebrow.textContent = victory ? 'Victoire' : 'Défaite';
       els.gameOverTitle.textContent = victory ? 'Plus une seule pièce !' : 'Plus aucun alignement possible';
       els.gameOverText.textContent = victory
@@ -631,7 +1208,7 @@
     els.finalMoves.textContent = formatNumber(state.moves);
     els.finalBestGroup.textContent = String(bestGroup);
     els.finalChain.textContent = '×' + maxChain;
-    els.finalRecord.classList.toggle('hidden', !(gameMode === 'solo' && newRecordThisGame && state.score > 0));
+    els.finalRecord.classList.toggle('hidden', !(isSoloMode() && newRecordThisGame && state.score > 0));
 
     els.gameOver.classList.remove('hidden');
     els.gameOver.classList.toggle('is-victory', victory);
@@ -702,7 +1279,7 @@
     window.setTimeout(function () { pop.remove(); }, 1600);
   }
 
-  async function animateEvent(ev, myEpoch, pace) {
+  async function animateEvent(ev, myEpoch, pace, review) {
     if (myEpoch !== epoch) return false;
     const k_pace = pace || 1;
 
@@ -818,10 +1395,11 @@
 
       playSound('remove', { chain: ev.chain || 1, size: cells.length, groups: ev.groups.length });
       renderer.spawnBurst(cells);
-      displayScore += ev.points;
-      if (gameMode !== 'solo') playerScores[activePlayer] += ev.points;
-      updateScoreUI(true);
-
+      if (!review) {
+        displayScore += ev.points;
+        if (!isSoloMode()) playerScores[activePlayer] += ev.points;
+        updateScoreUI(true);
+      }
       const sub = ev.chain > 1
         ? 'Chaîne ×' + ev.chain
         : (ev.groups.length > 1 ? ev.groups.length + ' groupes' : '');
@@ -850,11 +1428,24 @@
     if (!isInteractive()) return;
     const myEpoch = epoch;
 
+    cancelReview();
     currentHint = null;
     hover = null;
     renderer.updateScene({ hint: null, hover: null, shake: null });
     els.hintBtn.classList.remove('has-hint');
 
+    const reviewBefore = gameMode === 'training' ? snapshotState(state) : null;
+    const reviewMeta = gameMode === 'training' ? {
+      lastMove: lastMove,
+      maxChain: maxChain,
+      bestGroup: bestGroup,
+      clearedBonusGiven: clearedBonusGiven,
+      newRecordThisGame: newRecordThisGame,
+      forbiddenMoves: forbiddenMoves.slice(),
+      playerScores: playerScores.slice(),
+      activePlayer: activePlayer
+    } : null;
+    const playedMove = { axis: axis === 'col' ? 'col' : 'row', row: line, dir: dir };
     const res = E.push(state, line, dir, axis);
     if (!res.ok) {
       refreshControls();
@@ -863,7 +1454,7 @@
 
     // Le coup ajouté aux coups interdits ne l'est que s'il n'a éliminé
     // aucune pièce ; une élimination remet la liste à zéro.
-    if (gameMode !== 'solo') {
+    if (!isSoloMode()) {
       if (res.groupsCleared > 0) {
         forbiddenMoves = [];
       } else {
@@ -902,7 +1493,7 @@
       playSound('bonus');
       state.score += bonus;
       displayScore += bonus;
-      if (gameMode !== 'solo') playerScores[activePlayer] += bonus;
+      if (!isSoloMode()) playerScores[activePlayer] += bonus;
       updateScoreUI(true);
       const L = renderer.layout;
       if (L) {
@@ -922,12 +1513,14 @@
     lastMove = { points: res.turnPoints + bonus, chain: res.lastChain || 0, groups: res.groupsCleared };
     maxChain = Math.max(maxChain, res.lastChain || 1);
     bestGroup = Math.max(bestGroup, res.bestGroup || 0);
+    pushMoveHistory();
 
     animating = false;
     updateScoreUI(false);
     updatePiecesCount();
     updateLegend();
     refreshControls();
+    pendingReview = reviewBefore ? { state: reviewBefore, played: playedMove, meta: reviewMeta } : null;
     analyzeState(false, true);
   }
 
@@ -937,7 +1530,7 @@
 
   function setTurnStatus() {
     if (gameOver) return;
-    if (gameMode === 'solo') {
+    if (isSoloMode()) {
       setStatus('À vous de jouer.', 'idle');
     } else if (gameMode === 'versus') {
       setStatus(activePlayer === 0 ? 'Au tour du joueur 1.' : 'Au tour du joueur 2.', 'idle');
@@ -1072,6 +1665,7 @@
 
   function rotateBoard(direction) {
     if (!renderer || !isInteractive()) return;
+    cancelReview();
     playSound('rotate', { dir: direction });
     const startAngle = renderer.scene.rotation || 0;
     const delta = direction * Math.PI / 2;
@@ -1112,9 +1706,10 @@
     if (!renderer) return;
 
     cancelAnalysis();
+    cancelReview();
     epoch += 1;
     clearMachine();
-    if (mode === 'solo' || mode === 'versus' || mode === 'machine') gameMode = mode;
+    if (mode === 'solo' || mode === 'training' || mode === 'versus' || mode === 'machine') gameMode = mode;
     if (level === 'debutant' || level === 'confirme' || level === 'expert') machineLevel = level;
 
     animating = false;
@@ -1138,6 +1733,7 @@
     lastMove = null;
     forbiddenMoves = [];
     clearedBonusGiven = false;
+    resetMoveHistory();
 
     renderer.clearParticles();
     els.fxLayer.innerHTML = '';
@@ -1419,6 +2015,11 @@
       rootStyle.setProperty('--rot-bottom', Math.round(L.H - L.bottomButtonY - half) + 'px');
       rootStyle.setProperty('--hint-left', Math.round(L.leftButtonX - half) + 'px');
       rootStyle.setProperty('--hint-top', Math.round(L.topButtonY - half) + 'px');
+      // Boutons d'historique : même format que les pastilles de la grille,
+      // centrés sur la colonne de boutons gauche et droite du plateau.
+      const histSize = Math.max(20, Math.round(L.cell * 0.56));
+      rootStyle.setProperty('--history-btn-size', histSize + 'px');
+      rootStyle.setProperty('--hist-pad', Math.round(Math.max(0, L.leftButtonX - histSize / 2)) + 'px');
     }
   }
 
@@ -1466,6 +2067,23 @@
 
   function bindEvents() {
     els.hintBtn.addEventListener('click', onHintClick);
+    if (els.reviewPrev) els.reviewPrev.addEventListener('click', function () {
+      if (reviewNav) reviewNav.prev();
+    });
+    if (els.reviewNext) els.reviewNext.addEventListener('click', function () {
+      if (reviewNav) reviewNav.next();
+    });
+    if (els.reviewKeep) els.reviewKeep.addEventListener('click', function () {
+      if (reviewNav) reviewNav.keepBest();
+    });
+    if (els.reviewStay) els.reviewStay.addEventListener('click', function () {
+      if (reviewNav) reviewNav.stay();
+    });
+    if (els.reviewUndo) els.reviewUndo.addEventListener('click', function () {
+      if (reviewNav) reviewNav.undo();
+    });
+    if (els.historyPrev) els.historyPrev.addEventListener('click', function () { stepHistory(-1); });
+    if (els.historyNext) els.historyNext.addEventListener('click', function () { stepHistory(1); });
     els.rotateLeftBtn.addEventListener('click', function () { rotateBoard(-1); });
     els.rotateRightBtn.addEventListener('click', function () { rotateBoard(1); });
     els.newBtn.addEventListener('click', function () {

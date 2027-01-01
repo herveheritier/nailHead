@@ -32,6 +32,7 @@ Le jeu fonctionne aussi avec `npm start` (même serveur Python).
 - Un groupe de `n` pièces rapporte `10 × n + 5 × (n − 4)` points. La deuxième élimination d'un même coup (après une chute) est multipliée par 2, la troisième par 3, etc.
 - Un plateau vidé rapporte 500 points de bonus.
 - **Victoire** : éliminer toutes les pièces du plateau (bonus de 500 points). **Défaite** : plus aucun alignement n'est possible sans que le plateau ait été vidé. Le bouton **Indice** montre une flèche qui mène à une élimination.
+- **Entraînement** : mode solo sans règle de coups interdits. Après chaque échange, le jeu analyse le plateau tel qu'il était avant l'échange et indique le meilleur coup qui aurait pu être joué : le coup qui rapporte plus de points que celui du joueur. Si aucun coup ne rapporte plus que celui du joueur, le jeu signale que le joueur a joué le meilleur coup. Sinon, le jeu revient au plateau d'avant l'échange et déroule le meilleur coup étape par étape : les boutons Précédent et Suivant font passer d'une étape à l'autre, avec la mise en surbrillance et les animations de chaque action (échange, chute, élimination, arrivée). Trois choix sont proposés : Garder le meilleur coup (il remplace votre coup), Rester sur mon coup, ou Revenir avant mon coup (votre coup est annulé).
 - Le record est conservé dans le stockage local du navigateur.
 
 ## Paramètres
@@ -54,7 +55,7 @@ styles.css          mise en page responsive, animations d'interface
 js/engine.js        moteur : gravité, poussées, groupes, score, solveur, génération
 js/sound.js         bruitages synthétisés en Web Audio (aucun fichier audio externe)
 js/renderer.js      rendu WebGL : shader de formes SDF, plateau, gemmes, particules
-js/app.js           interface : boucle de jeu, animations, indices, réglages
+js/app.js           interface : boucle de jeu, animations, indices, entraînement, réglages
 ```
 
 - **Rendu** : un seul programme WebGL. Un shader de distance signée dessine les rectangles arrondis, cercles, losanges, triangles, étoiles, hexagones, croix et octogones. Les gemmes, le panneau, les flèches et les particules sont tous produits par ce shader. Le canvas est transparent ; le fond est en CSS.

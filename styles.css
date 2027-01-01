@@ -585,13 +585,119 @@ input {
   transform: translate(-50%, -50%);
 }
 
+/* Panneau de revue : sous le plateau, dans le flux de la page. */
+.review-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 8px;
+  padding: 4px 6px;
+  border: 1px solid rgba(255, 190, 85, .42);
+  border-radius: 14px;
+  background: rgba(5, 10, 26, .94);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+}
+
+.review-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.review-btn {
+  flex: 0 0 auto;
+  min-width: 24px;
+  padding: 3px 6px;
+  font-size: .72rem;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.review-btn:disabled {
+  opacity: .4;
+  cursor: default;
+}
+
+.review-step {
+  flex: 0 0 auto;
+  padding: 0 3px;
+  color: #ffe6bb;
+  font-size: .74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .board-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  flex-wrap: wrap;
-  padding: 12px 6px 0;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 0 0;
+}
+
+/* En entraînement, les boutons d'historique s'alignent sur les colonnes
+   de boutons de la grille, de part et d'autre de la zone de message. */
+.board-footer.has-history {
+  padding-left: var(--hist-pad, 0px);
+  padding-right: var(--hist-pad, 0px);
+}
+
+.board-footer .status-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0 auto;
+}
+
+.history-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--history-btn-size, 30px);
+  height: var(--history-btn-size, 30px);
+  padding: 0;
+  border: 1px solid rgba(169, 196, 255, .32);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #28437c 0%, #0b1430 100%);
+  color: #d9e6ff;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .2);
+  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease, opacity .16s ease;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.history-btn svg {
+  display: block;
+  width: 58%;
+  height: 58%;
+}
+
+.history-btn:hover:not(:disabled) {
+  background: linear-gradient(145deg, #4f9fe0 0%, #163062 100%);
+  border-color: rgba(217, 241, 255, .8);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.history-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.history-btn:disabled {
+  opacity: .38;
+  cursor: default;
+}
+
+.history-btn:focus-visible {
+  outline: 2px solid #8fe4ff;
+  outline-offset: 2px;
 }
 
 .mode-badge {
@@ -1317,6 +1423,12 @@ input {
 .mode-choice strong {
   font-size: .95rem;
   font-weight: 800;
+}
+
+.mode-desc {
+  color: #a9b8d8;
+  font-size: .78rem;
+  line-height: 1.35;
 }
 
 .level-list {

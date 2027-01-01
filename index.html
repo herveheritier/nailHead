@@ -118,11 +118,28 @@
           </div>
         </div>
 
-        <div class="board-footer">
+        <div class="review-bar hidden" id="reviewBar" role="group" aria-label="Revue du meilleur coup">
+          <div class="review-row">
+            <button type="button" class="btn btn-ghost review-btn" id="reviewPrev" title="Étape précédente" aria-label="Étape précédente">‹</button>
+            <span class="review-step" id="reviewStep">1 / 1</span>
+            <button type="button" class="btn btn-primary review-btn" id="reviewNext" title="Étape suivante" aria-label="Étape suivante">›</button>
+            <button type="button" class="btn btn-primary review-btn" id="reviewKeep">Garder le meilleur coup</button>
+            <button type="button" class="btn btn-ghost review-btn" id="reviewStay">Rester sur mon coup</button>
+            <button type="button" class="btn btn-ghost review-btn" id="reviewUndo">Revenir avant mon coup</button>
+          </div>
+        </div>
+
+        <div class="board-footer" id="boardFooter">
+          <button type="button" class="history-btn hidden" id="historyPrev" aria-label="Coup précédent" title="Coup précédent">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="16.5,4.5 6.5,12 16.5,19.5" fill="currentColor"/></svg>
+          </button>
           <div class="status-pill" id="statusPill" aria-live="polite">
             <span class="status-dot" aria-hidden="true"></span>
             <span id="statusText">À vous de jouer</span>
           </div>
+          <button type="button" class="history-btn hidden" id="historyNext" aria-label="Coup suivant" title="Coup suivant">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="7.5,4.5 17.5,12 7.5,19.5" fill="currentColor"/></svg>
+          </button>
         </div>
       </section>
     </main>
@@ -139,7 +156,7 @@
         </div>
         <button type="button" class="icon-btn" data-close="rulesModal" aria-label="Fermer les règles">×</button>
       </div>
-      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces. Le bouton + en haut à droite ouvre le choix du mode : En solitaire, Humain vs Humain, ou contre la machine (Débutant, Confirmé ou Expert).</p>
+      <p class="modal-lead">Tout se joue avec la souris ou le doigt. Le plateau est une grille : chaque case contient une pièce ou reste vide. Au départ, toute la grille est remplie de pièces. Le bouton + en haut à droite ouvre le choix du mode : En solitaire, Entraînement, Humain vs Humain, ou contre la machine (Débutant, Confirmé ou Expert).</p>
 
       <section class="help-section">
         <h3>Comment jouer</h3>
@@ -195,6 +212,7 @@
             <p>En haut, un bouton se trouve entre chaque paire de colonnes voisines. Il porte une flèche vers la gauche et une flèche vers la droite. Cliquez dessus pour échanger tout le contenu des deux colonnes.</p>
             <p>Les types de pièces n’ont aucune importance. Aucune pièce ne sort de la grille : les deux rangées (ou colonnes) échangent tout leur contenu, puis la gravité et les éliminations s’appliquent normalement.</p>
             <p><strong>Règle à deux joueurs :</strong> en Humain vs Humain et contre la machine, il est interdit de rejouer n’importe lequel des coups déjà joués depuis la dernière élimination tant que le dernier coup n’a éliminé aucune pièce. Les boutons correspondants restent alors inactifs et portent une croix rouge. Un coup qui élimine un groupe efface la liste des coups interdits. Si plus aucun coup n’est possible, la partie se termine sans vainqueur. Cette règle ne s’applique pas en solitaire.</p>
+            <p><strong>Mode Entraînement :</strong> après chaque échange, le jeu analyse le plateau tel qu’il était avant l’échange et indique le meilleur coup qui aurait pu être joué. Si vous avez joué ce coup, le jeu le signale. Sinon, le jeu revient au plateau d’avant l’échange et déroule le meilleur coup étape par étape : les boutons Précédent et Suivant font passer d’une étape à l’autre, avec la mise en surbrillance et les animations de chaque action, et Terminer revient au plateau actuel. Trois choix sont aussi proposés : Garder le meilleur coup (il remplace votre coup), Rester sur mon coup, ou Revenir avant mon coup (votre coup est annulé).</p>
           </div>
         </article>
         <article class="rule">
@@ -253,6 +271,10 @@
       <div class="mode-list">
         <button type="button" class="mode-choice" data-mode="solo">
           <strong>En solitaire</strong>
+        </button>
+        <button type="button" class="mode-choice" data-mode="training">
+          <strong>Entraînement</strong>
+          <span class="mode-desc">Après chaque échange, le jeu indique le meilleur coup qui était possible.</span>
         </button>
         <button type="button" class="mode-choice" data-mode="versus">
           <strong>Humain vs Humain</strong>
